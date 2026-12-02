@@ -7,12 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [0.2.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request
-(PR #1, including 0.1.0), up to this entry: **33,439,855**, of which:
+(PR #2), counted up to this entry: **21,448,366**.
 
-- 338 were input tokens;
-- 186,592 were output tokens;
-- 391,031 were cache-write tokens;
-- 32,861,894 were cache-read tokens.
+| Token type | Count |
+|---|---|
+| Input | 170 |
+| Output | 114,082 |
+| Cache write | 216,379 |
+| Cache read | 21,117,735 |
 
 These figures exclude any OpenRouter or OpenAlex usage of the app itself.
 
@@ -61,6 +63,16 @@ These figures exclude any OpenRouter or OpenAlex usage of the app itself.
 - An open-access copy of a paper is now preferred over its closed duplicate.
 
 ## [0.1.0] - 2026-12-02
+
+Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request
+(PR #1): **12,643,490**.
+
+| Token type | Count |
+|---|---|
+| Input | 180 |
+| Output | 81,380 |
+| Cache write | 188,025 |
+| Cache read | 12,373,905 |
 
 ### Added
 
