@@ -30,7 +30,7 @@ selected topics** button:
 | Setting | What it does |
 |---|---|
 | Papers per topic | 3-30 papers (default 15) |
-| Max share of abstract-only papers | 0-100% cap on papers that aren't open access (default 30%). Open-access papers come first, and abstract-only papers only fill the remaining slots |
+| Max share of abstract-only papers | 0-100% of each list reserved for papers that aren't open access, such as most of IEEE Xplore (default 30%). Open-access papers fill the rest; 0% keeps the list fully open access |
 | Parallel workers | 1-8 agents at once, in all tabs. Also sets how many PDFs each topic downloads at once |
 | Balance sources (editorials) | Picks papers round-robin across the selected sources, so one publisher can't dominate the list |
 | Sources | IEEE, Springer, Copernicus and arXiv checkboxes, with **Select all** / **Deselect all** |

@@ -511,7 +511,9 @@ def render_research_home(make_config: Callable[[], RunConfig]) -> None:
             step=5,
             format="%d%%",
             key="abstract_pct",
-            help="Papers that aren't open access only fill free slots, up to this share of each list.",
+            help="Share of each list reserved for papers that aren't open access (abstract only, e.g. "
+            "most of IEEE Xplore) when the search finds any. Open-access papers fill the rest; "
+            "0% keeps the list fully open access.",
         )
         st.slider(
             "Parallel workers",

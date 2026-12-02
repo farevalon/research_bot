@@ -48,10 +48,10 @@ Widget keys double as the settings store: helpers read them with `st.session_sta
 - `topics.py` — the research topics: label, icon, OpenAlex boolean query, LLM focus, and `track_technologies` (adds the sensors and technology chart; on for IoT). Queries must not contain commas, because OpenAlex uses them to separate filters.
 - `openalex.py` — paper search.
   - **Sources:** IEEE, Springer (Nature lineage) and Copernicus are publisher lineage IDs in `PUBLISHERS`; arXiv is a source ID. Callers pass the selected subset of `ALL_PUBLISHERS`.
-  - **Queries:** up to three run concurrently per topic: open-access publishers, arXiv, closed publishers. HTTP 429 is retried with backoff.
+  - **Queries:** up to five run concurrently per topic: one open-access query per publisher label (own candidate pool, so a big publisher can't crowd out IEEE Access), one closed query for all publishers, and arXiv. HTTP 429 is retried with backoff.
   - **Dedup:** open-access results are deduped first, so an OA copy beats its closed version.
   - **Ranking hook:** an optional `relevance_filter` (embedding ranking) runs before selection.
-  - **Selection:** open access first. Closed "abstract-only" papers only fill free slots, capped by `max_abstract_only` at a share of the list. `balance_publishers` picks round-robin across publishers.
+  - **Selection:** `max_abstract_share` of the list is reserved for closed "abstract-only" papers when there are any; open access fills the rest. If open access runs short, `max_abstract_only` still caps closed papers at that share. `balance_publishers` picks round-robin across publishers.
 - `fulltext.py` — downloads OA PDFs in parallel and extracts the first pages with `pypdf`. Best effort: HTML/paywall responses are skipped.
 - `embeddings.py` — `OpenRouterEmbeddings`, a LangChain `Embeddings` subclass calling OpenRouter `/embeddings`. It caches vectors and records usage (`drain_usage`). `rank_by_relevance` drops near-duplicates and keeps the most topic-relevant candidates.
 - `vectorstore.py` — `PaperStore`: a persistent Chroma store in `data/vectordb`, one collection per embedding model.

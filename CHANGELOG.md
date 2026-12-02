@@ -10,6 +10,35 @@ output, $5 for 5-minute and $8 for 1-hour cache writes, and $0.20 cache reads.
 It is what the same usage would cost through the Claude API, not necessarily
 what a Claude subscription bills.
 
+## [0.5.0] - 2026-12-02
+
+Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
+**1,313,498**.
+
+| Token type | Count |
+|---|---|
+| Input | 32 |
+| Output | 13,630 |
+| Cache write | 22,191 |
+| Cache read | 1,277,645 |
+| **Cost (USD)** | **$0.71** |
+
+The figures exclude any OpenRouter or OpenAlex usage of the app itself. The
+session also produced the Docker pull request (0.6.0); this entry counts the
+stretch from the IEEE question to when the entry was written. Committing and
+opening both pull requests came after and is not counted.
+
+### Changed
+
+- Paper search gives each publisher (IEEE, Springer, Copernicus) its own pool
+  of open-access candidates. Before, Springer filled most of the shared pool
+  and IEEE Access papers rarely made the list. A search now sends up to five
+  OpenAlex requests per topic instead of three.
+- **Max share of abstract-only papers** now reserves that share of each list
+  for papers that aren't open access, such as most of IEEE Xplore. Before,
+  they only filled slots that open access left free, so with enough
+  open-access papers they never appeared.
+
 ## [0.4.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
