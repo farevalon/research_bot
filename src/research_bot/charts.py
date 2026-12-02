@@ -5,8 +5,8 @@ from collections.abc import Mapping
 
 import pandas as pd
 
-from reserarch_bot.agent import TopicAnalysis
-from reserarch_bot.openalex import Paper
+from research_bot.agent import TopicAnalysis
+from research_bot.openalex import Paper
 
 
 def _radar(name: str, values: Mapping[str, float], max_value: float) -> dict:
@@ -71,3 +71,38 @@ def publications_by_month(papers: list[Paper]) -> dict:
             for col in wide.columns[1:]
         ],
     }
+
+
+# --- Count bars ---------------------------------------------------------------
+
+
+def _count_bar(counts: Counter[str], label: str) -> tuple[dict, int]:
+    df = pd.DataFrame(sorted(counts.items(), key=lambda kv: kv[1]), columns=[label, "count"])
+    option = {
+        "tooltip": {"trigger": "axis"},
+        "dataset": {"source": df},
+        "grid": {"containLabel": True, "left": 8, "right": 24},
+        "xAxis": {"type": "value", "minInterval": 1},
+        "yAxis": {"type": "category"},
+        "series": [{"type": "bar", "encode": {"y": label, "x": "count"}}],
+    }
+    return option, 60 + 30 * len(df)
+
+
+# --- Shared ---------------------------------------------------------------------
+
+
+def application_domains_bar(counts: Counter[str]) -> tuple[dict, int]:
+    """Horizontal bar of items (papers or tools) per use case / application domain."""
+    return _count_bar(counts, "application domain")
+
+
+def technologies_bar(counts: Counter[str]) -> tuple[dict, int]:
+    """Horizontal bar of papers per sensor / technology."""
+    return _count_bar(counts, "sensor / technology")
+
+
+def research_groups_bar(groups: list) -> tuple[dict, int]:
+    """Papers of this run per recurring research group (top 12)."""
+    top = groups[:12]
+    return _count_bar(Counter({g.label: len(g.paper_ids) for g in top}), "research group")

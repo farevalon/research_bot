@@ -1,46 +1,80 @@
 # Research bot
 
-A Streamlit app that tracks the latest research on environmental-monitoring
-topics. For each topic, a LangChain/LangGraph research agent:
+A Streamlit app in which a LangChain/LangGraph research agent, using models on
+[OpenRouter](https://openrouter.ai), tracks the latest research:
 
-1. searches recent papers from **IEEE, Springer, Copernicus and arXiv** (via
-   [OpenAlex](https://openalex.org)),
-2. downloads and reads the **open-access full texts** (PDF),
-3. asks an LLM through [OpenRouter](https://openrouter.ai) for a summary of each
-   paper, a general summary and an assessment of the topic, and data for charts.
+- **Latest research**: for each environmental-monitoring topic, the agent
+  finds recent papers from **IEEE, Springer, Copernicus and arXiv** (via
+  [OpenAlex](https://openalex.org)). It reads the **open-access full texts**
+  and writes a summary per paper, a general summary and an assessment of the
+  topic, and data for charts.
 
-## Topics
+Nothing runs until you press a run button. Results stay in the browser session,
+and you can save them to disk.
 
-Air quality · Water quality · Flood forecasting · Mangrove monitoring ·
+## Latest research tab
+
+Topics: Air quality · Water quality · Flood forecasting · Mangrove monitoring ·
 Knowledge transfer · AR/VR/XR assistants · IoT and environment monitoring ·
 New trends
 
-Each topic has its own sub-tab with an editable search query (OpenAlex boolean
-syntax on titles and abstracts) and a **Run research agent** button.
+The **Home** sub-tab holds the research settings and a **Run agent for
+selected topics** button:
 
-## What you get per topic
+| Setting | What it does |
+|---|---|
+| Papers per topic | 3-30 papers (default 15) |
+| Max share of abstract-only papers | 0-100% cap on papers that aren't open access (default 30%). Open-access papers come first, and abstract-only papers only fill the remaining slots |
+| Parallel workers | 1-8 topics researched at once. Also sets how many PDFs each topic downloads at once |
+| Balance sources (editorials) | Picks papers round-robin across the selected sources, so one publisher can't dominate the list |
+| Sources | IEEE, Springer, Copernicus and arXiv checkboxes |
+| Topics | Checkboxes for the topics to show and run |
+| Search queries | An editable OpenAlex boolean query per topic, matched on titles and abstracts |
 
-- Up to **15 recent papers**. Open-access papers come first and get an AI
-  summary, written from the full text when the PDF can be downloaded.
-  Papers that aren't open access show their abstract only and are capped at a
-  configurable share of the list (30% by default).
-- A **general summary** and an **assessment** (state of the field, strengths,
-  gaps and limitations, opportunities).
-- **Charts**: radar charts of the most common research themes and of AI-rated
-  trend momentum, a bar chart of the most common methods, and publications per
-  month by publisher.
+Each topic sub-tab only shows results:
 
-## Sidebar options
+- **Paper cards.**
+  - Each card has badges for publisher, open access, full text read, near
+    duplicate and "from memory", plus the paper's research groups.
+  - Each card has an AI summary, written from the full text when the PDF can be
+    downloaded. Papers that aren't open access show their abstract instead.
+- **A general summary and an assessment**: state of the field, strengths, gaps
+  and opportunities.
+- **Charts:**
+  - Research themes (radar).
+  - Trend momentum (radar).
+  - Use cases / application domains.
+  - Methods.
+  - Publications per month by publisher.
+  - Recurring research groups.
+  - **Sensors and technology**, only for *IoT and environment monitoring*.
+- **Research groups.** Authors who appear on two or more papers, in this run or
+  in earlier runs stored in the vector database, form co-authorship groups. Each
+  group gets a stable id (e.g. `RG-1A2B3C`) and is listed in a table.
+
+## Sidebar
 
 | Option | What it does |
 |---|---|
-| Publication window | 3, 6 or 12 months |
+| Publication window | 1, 2, 3, 6, 9, 12, 18 or 24 months (default 1 month) |
 | Model | GPT-6 Luna (default), GPT-6 Luna Pro, Claude Sonnet 5.5, Mistral Large 4, Mistral Medium 3.5, or any OpenRouter model id you type |
-| Max share of abstract-only papers | 0-100% cap on papers that aren't open access |
-| Parallel workers | 1-8 topics researched at once (also the number of concurrent PDF downloads per topic) |
-| Sources | IEEE, Springer, Copernicus, arXiv checkboxes |
-| Topics | Checkboxes for the topics to show and run |
-| Run agent for selected topics | Runs all selected topics in parallel |
+| Embedding model | Model for relevance ranking and the vector database, or Off |
+| Run all agents | Runs every selected research topic at once |
+| Save session / Load | Saves all results to `data/sessions/` and loads them back |
+| Tokens and cost | Total tokens and OpenRouter cost of the runs in this session |
+
+## Vector database (memory)
+
+When an embedding model is selected, papers and their summaries are stored in a
+local [Chroma](https://www.trychroma.com) database in `data/vectordb`. On later
+runs, the agent:
+
+- reuses the stored summary of a paper it has already read, instead of
+  rereading it;
+- flags near-duplicates (for example, a preprint and its journal version);
+- ranks candidates by relevance to the topic.
+
+This saves tokens.
 
 ## Setup
 
@@ -56,20 +90,25 @@ uv run streamlit run streamlit_app.py
 
 | Variable | Required | Notes |
 |---|---|---|
-| `OPENROUTER_API_KEY` | Yes, for AI summaries | Without it, papers are still listed with abstracts |
+| `OPENROUTER_API_KEY` | Yes, for AI summaries and embeddings | Without it, papers are still listed with abstracts |
 | `OPENROUTER_MODEL` | No | Default model id (default `openai/gpt-6-luna`) |
 | `OPENALEX_API_KEY` | Recommended | Free at <https://openalex.org/settings/api>. Without it, requests share a small daily budget per IP address |
 
 ## Project layout
 
 ```
-streamlit_app.py            Streamlit UI (tabs, sidebar, charts, paper cards)
-src/reserarch_bot/
-  topics.py                 Topics and their default search queries
-  openalex.py               Paper search, source filters, open-access cap
+streamlit_app.py            Streamlit UI (tabs, sidebar, charts, cards)
+src/research_bot/
+  topics.py                 Research topics and their default search queries
+  openalex.py               Paper search, source filters, open-access cap, balancing
   fulltext.py               Open-access PDF download and text extraction
+  embeddings.py             OpenRouter embeddings and relevance ranking
+  vectorstore.py            Chroma paper memory (reuse, near-duplicates, authors)
+  groups.py                 Research groups from recurring authors
   agent.py                  LangGraph research workflow and LLM analysis
-  charts.py                 ECharts options for the topic charts
+  runner.py                 Runs agents in parallel and streams their progress
+  charts.py                 ECharts options for all charts
+  sessions.py               Save and load sessions
 ```
 
 ## Contributors
