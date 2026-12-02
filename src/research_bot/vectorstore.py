@@ -16,7 +16,6 @@ import json
 import re
 import threading
 from dataclasses import dataclass
-from pathlib import Path
 
 import chromadb
 from chromadb.api.shared_system_client import SharedSystemClient
@@ -24,8 +23,9 @@ from langchain_chroma import Chroma
 
 from research_bot.embeddings import DUPLICATE_SIMILARITY, OpenRouterEmbeddings, paper_text
 from research_bot.openalex import Paper
+from research_bot.paths import DATA_DIR
 
-DB_DIR = Path(__file__).resolve().parents[2] / "data" / "vectordb"
+DB_DIR = DATA_DIR / "vectordb"
 _write_lock = threading.Lock()
 
 
@@ -146,6 +146,13 @@ class PaperStore:
                     "summary": summaries.get(p.id) or str(old.get("summary", "")),
                     "topics": ",".join(sorted(topics)),
                     "authors_json": json.dumps(p.author_list),
+                    # Enough to show the paper again when later runs fill from memory
+                    "authors": p.authors,
+                    "venue": p.venue,
+                    "url": p.url,
+                    "pdf_url": p.pdf_url,
+                    "cited_by": p.cited_by,
+                    "abstract": p.abstract[:4000],
                 }
             )
         with _write_lock:
@@ -162,6 +169,47 @@ class PaperStore:
                 continue
             history[pid] = [tuple(a) for a in json.loads(str(meta.get("authors_json") or "[]"))]
         return history
+
+    def topic_papers(
+        self, topic_key: str, since: str, publishers: set[str], exclude_ids: set[str]
+    ) -> list[Paper]:
+        """Stored papers of `topic_key` published on or after `since` (ISO date), newest first.
+
+        These come from earlier searches; their summaries and vectors are already
+        stored, so showing them again costs no new model calls.
+        """
+        stored = self.db.get(include=["metadatas", "documents"])
+        papers = []
+        for pid, meta, doc in zip(stored["ids"], stored["metadatas"], stored["documents"]):
+            if not meta or pid in exclude_ids:
+                continue
+            if topic_key not in str(meta.get("topics", "")).split(","):
+                continue
+            published = str(meta.get("published", ""))
+            if published < since or str(meta.get("publisher", "")) not in publishers:
+                continue
+            title = str(meta.get("title", ""))
+            # Entries saved before full metadata was stored: abstract from the document text.
+            abstract = str(meta.get("abstract") or (doc or "").removeprefix(title).strip())
+            author_list = tuple(tuple(a) for a in json.loads(str(meta.get("authors_json") or "[]")))
+            names = [a[1] for a in author_list]
+            papers.append(
+                Paper(
+                    id=pid,
+                    title=title,
+                    authors=str(meta.get("authors") or (", ".join(names[:3]) + (" et al." if len(names) > 3 else ""))),
+                    venue=str(meta.get("venue", "")),
+                    publisher=str(meta.get("publisher", "")),
+                    published=published,
+                    url=str(meta.get("url") or f"https://openalex.org/{pid}"),
+                    pdf_url=str(meta.get("pdf_url", "")),
+                    is_open_access=bool(meta.get("open_access")),
+                    cited_by=int(meta.get("cited_by") or 0),
+                    abstract=abstract,
+                    author_list=author_list,
+                )
+            )
+        return sorted(papers, key=lambda p: p.published, reverse=True)
 
     def size(self) -> int:
         return self.db._collection.count()

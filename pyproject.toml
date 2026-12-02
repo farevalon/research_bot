@@ -1,6 +1,6 @@
 [project]
 name = "research-bot"
-version = "0.4.0"
+version = "0.6.0"
 description = "Streamlit research bot: latest papers per topic, summarized and assessed by a LangChain agent via OpenRouter"
 readme = "README.md"
 authors = [

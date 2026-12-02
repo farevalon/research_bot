@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Current technology**: per subtopic, the agent runs web research through OpenRouter's web plugin and builds a landscape of tools and hardware with best practices.
 - **Emerging technology**: the same subtopics and agent through the `emerging` lens. It scouts experimental and startup technology for early adoption.
 
-User-facing docs are in `README.md`. Keep `README.md` and `CHANGELOG.md` (Keep a Changelog format) updated with user-visible changes. Each CHANGELOG release entry also records the Claude Code tokens used for its PR. To get the number, sum `message.usage` (input, output, cache creation, cache read) over unique message ids in the session transcript `.jsonl`. When one session produces several PRs, split the session by time (for example, from when the previous PR was opened) and count each stretch in exactly one PR. Note in the entry when work can't be separated.
+User-facing docs are in `README.md`. Keep `README.md` and `CHANGELOG.md` (Keep a Changelog format) updated with user-visible changes. Each CHANGELOG release entry also records the Claude Code tokens used for its PR. To get the number, sum `message.usage` (input, output, cache creation, cache read) over unique message ids in the session transcript `.jsonl`. When one session produces several PRs, split the session by time (for example, from when the previous PR was opened) and count each stretch in exactly one PR. Note in the entry when work can't be separated. Also record the cost at API list prices for the session's model (Claude Opus 5.5: $4 input, $20 output, $5 5-minute and $8 1-hour cache writes, $0.20 cache reads per million tokens). `message.usage.cache_creation` splits writes into `ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`.
 
 Environment and layout:
 
@@ -24,6 +24,7 @@ Environment and layout:
 - `uv run streamlit run streamlit_app.py` — run the app
 - `uvx ty check streamlit_app.py src` — type-check
 - `uv add <pkg>` — add a dependency
+- `docker compose up --build` — run the app in Docker (data in the `research-bot-data` volume)
 
 Secrets go in `.env` (see `.env.example`):
 
@@ -31,7 +32,7 @@ Secrets go in `.env` (see `.env.example`):
 - `OPENROUTER_MODEL`: optional.
 - `OPENALEX_API_KEY`: optional. Without it, all requests share a tiny per-IP daily budget and quickly hit HTTP 429.
 
-The `data/` directory (vector DB, saved sessions) is gitignored.
+The `data/` directory (vector DB, saved sessions) is gitignored. `paths.DATA_DIR` locates it; the `RESEARCH_BOT_DATA_DIR` env var overrides it (Docker uses `/data`). The image installs the package non-editable, so never derive paths from `__file__` relative to the repo; use `DATA_DIR`.
 
 ## Testing without live calls
 
@@ -48,18 +49,20 @@ Widget keys double as the settings store: helpers read them with `st.session_sta
 - `topics.py` — the research topics: label, icon, OpenAlex boolean query, LLM focus, and `track_technologies` (adds the sensors and technology chart; on for IoT). Queries must not contain commas, because OpenAlex uses them to separate filters.
 - `openalex.py` — paper search.
   - **Sources:** IEEE, Springer (Nature lineage) and Copernicus are publisher lineage IDs in `PUBLISHERS`; arXiv is a source ID. Callers pass the selected subset of `ALL_PUBLISHERS`.
-  - **Queries:** up to three run concurrently per topic: open-access publishers, arXiv, closed publishers. HTTP 429 is retried with backoff.
+  - **Queries:** up to five run concurrently per topic: one open-access query per publisher label (own candidate pool, so a big publisher can't crowd out IEEE Access), one closed query for all publishers, and arXiv. HTTP 429 is retried with backoff.
   - **Dedup:** open-access results are deduped first, so an OA copy beats its closed version.
   - **Ranking hook:** an optional `relevance_filter` (embedding ranking) runs before selection.
-  - **Selection:** open access first. Closed "abstract-only" papers only fill free slots, capped by `max_abstract_only` at a share of the list. `balance_publishers` picks round-robin across publishers.
+  - **Selection:** `max_abstract_share` of the list is reserved for closed "abstract-only" papers when there are any; open access fills the rest. If open access runs short, `max_abstract_only` still caps closed papers at that share. `balance_publishers` picks round-robin across publishers.
 - `fulltext.py` — downloads OA PDFs in parallel and extracts the first pages with `pypdf`. Best effort: HTML/paywall responses are skipped.
 - `embeddings.py` — `OpenRouterEmbeddings`, a LangChain `Embeddings` subclass calling OpenRouter `/embeddings`. It caches vectors and records usage (`drain_usage`). `rank_by_relevance` drops near-duplicates and keeps the most topic-relevant candidates.
 - `vectorstore.py` — `PaperStore`: a persistent Chroma store in `data/vectordb`, one collection per embedding model.
   - `lookup` reuses stored summaries by id or near-duplicate (cosine ≥ 0.95).
   - `upsert` stores papers, summaries and authors; `author_history` feeds the research groups.
+  - `topic_papers` returns a topic's stored papers (window, sources) rebuilt as `Paper`s. Entries stored before full metadata existed fall back to the document text for the abstract and to an OpenAlex URL for the link.
   - Chroma's client creation is not thread-safe, so always get the client through `_client()`. It creates one shared `PersistentClient` under a lock and replaces it if it breaks. Never create a `PersistentClient` elsewhere: parallel agents would crash again.
 - `groups.py` — `identify_groups`: authors on ≥2 papers (this run plus history) are merged into co-authorship clusters with a union-find. The id is `RG-` plus a hash of the lead author.
 - `agent.py` — the research graph: `search_papers → check_memory → read_full_texts → analyze → store_results`. It ends early if no papers are found.
+  - **search_papers:** the relevance filter keeps at least `2 × max_papers` ranked candidates. If the search returns fewer than `max_papers`, `_fill_from_memory` adds stored papers of the topic within the window, honouring the abstract-only cap. It preloads their stored vectors, so neither they nor their summaries are generated again.
   - **analyze:** uses `ChatOpenRouter.with_structured_output(TopicAnalysis, include_raw=True)`; the raw message supplies tokens and cost. The model defines vocabularies (themes, methods, application domains, and technologies when the topic tracks them) and tags each paper from them. The `*_counts` methods count in code and drop off-list labels.
   - **Empty summaries:** abstract-only papers and cached papers get an empty summary. Cached summaries are filled back in afterwards.
   - **Helpers:** `embedder` and `store` live in the state only during a run (`RUNTIME_KEYS`) and are cleared before results are stored.

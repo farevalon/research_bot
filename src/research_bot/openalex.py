@@ -2,8 +2,10 @@
 
 Only papers from the selected sources among IEEE, Springer (Nature),
 Copernicus and arXiv are returned.
-Open-access papers are preferred; closed (abstract-only) papers fill remaining
-slots but never exceed MAX_ABSTRACT_ONLY_SHARE of the returned list.
+Each publisher gets its own pool of open-access candidates, so a large
+publisher can't crowd out the others. Up to MAX_ABSTRACT_ONLY_SHARE of the
+returned list is reserved for closed (abstract-only) papers; open-access
+papers fill the rest.
 """
 
 import os
@@ -187,8 +189,8 @@ def fetch_recent_papers(
     `publishers` limits the sources (labels from ALL_PUBLISHERS; default all).
     `relevance_filter`, if given, receives all candidates and returns the ones
     to keep (e.g. the most semantically relevant) before the newest are picked.
-    Abstract-only (closed) papers fill free slots up to `max_abstract_share`
-    (0-1) of the returned list. `balance_publishers` picks round-robin across publishers
+    Up to `max_abstract_share` (0-1) of the returned list is reserved for
+    abstract-only (closed) papers when there are any; open access fills the rest. `balance_publishers` picks round-robin across publishers
     (newest first within each) instead of the newest overall.
     """
     allowed = set(publishers if publishers is not None else ALL_PUBLISHERS)
@@ -204,17 +206,20 @@ def fetch_recent_papers(
         f"to_publication_date:{today.isoformat()}",
         "has_abstract:true",
     ]
-    publisher_filter = "primary_location.source.host_organization_lineage:" + "|".join(
-        publisher_ids
-    )
 
-    # Run the (up to three) OpenAlex queries concurrently.
+    def lineage_filter(ids: list[str]) -> str:
+        return "primary_location.source.host_organization_lineage:" + "|".join(ids)
+
+    # Run the OpenAlex queries concurrently: one open-access query per
+    # publisher (each with its own candidate pool, so e.g. Springer can't crowd
+    # out IEEE Access), one for closed papers of all publishers, one for arXiv.
     queries: dict[str, list[str]] = {}
-    if publisher_ids:
-        queries["open"] = [publisher_filter, "is_oa:true"]
-        # arXiv is always open access, so only publishers add abstract-only papers.
-        if max_abstract_share > 0:
-            queries["closed"] = [publisher_filter, "is_oa:false"]
+    for label in dict.fromkeys(PUBLISHERS[pid] for pid in publisher_ids):
+        ids = [pid for pid, name in PUBLISHERS.items() if name == label]
+        queries[f"open:{label}"] = [lineage_filter(ids), "is_oa:true"]
+    # arXiv is always open access, so only publishers add abstract-only papers.
+    if publisher_ids and max_abstract_share > 0:
+        queries["closed"] = [lineage_filter(publisher_ids), "is_oa:false"]
     if ARXIV in allowed:
         queries["arxiv"] = [f"locations.source.id:{ARXIV_SOURCE_ID}"]
     with ThreadPoolExecutor(max_workers=len(queries)) as pool:
@@ -222,7 +227,9 @@ def fetch_recent_papers(
         results = {name: future.result() for name, future in futures.items()}
 
     # Dedupe open access first, so an OA copy wins over the closed version.
-    open_candidates = _dedupe_newest_first(results.get("open", []) + results.get("arxiv", []))
+    open_candidates = _dedupe_newest_first(
+        [p for name, papers in results.items() if name != "closed" for p in papers]
+    )
     open_titles = {p.title.lower() for p in open_candidates}
     closed_candidates = [
         p for p in _dedupe_newest_first(results.get("closed", [])) if p.title.lower() not in open_titles
@@ -235,8 +242,10 @@ def fetch_recent_papers(
 
     open_all = [p for p in candidates if p.is_open_access]
     closed_all = [p for p in candidates if not p.is_open_access]
-    # Open access first; abstract-only papers only fill free slots, up to the cap.
-    n_open = min(len(open_all), limit)
+    # Reserve up to the share for abstract-only papers; open access fills the
+    # rest. If open access runs short, the share still caps abstract-only papers.
+    reserved = min(len(closed_all), int(limit * max_abstract_share + 1e-9))
+    n_open = min(len(open_all), limit - reserved)
     n_closed = min(len(closed_all), max_abstract_only(n_open, limit, max_abstract_share))
 
     selected = _pick(open_all, n_open, balance_publishers) + _pick(
