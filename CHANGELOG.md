@@ -4,6 +4,52 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-02
+
+Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
+**5,285,085**.
+
+| Token type | Count |
+|---|---|
+| Input | 64 |
+| Output | 41,271 |
+| Cache write | 72,245 |
+| Cache read | 5,171,505 |
+
+This count covers the Emerging technology tab and splitting the work into two
+pull requests. The Current technology tab was built together with 0.2.0, and
+its tokens are counted there. The figures exclude any OpenRouter or OpenAlex
+usage of the app itself.
+
+### Added
+
+- "Current technology" tab. It has a sub-tab per subtopic: AI, data science,
+  geodata, satellite data, industrial automation and IoT.
+  - A LangGraph agent searches the web through OpenRouter's web plugin (up to
+    15 sources per subtopic, set with a slider). It reports current software,
+    frameworks, tools and hardware, with best practices and an assessment.
+  - Charts: maturity vs. momentum, momentum radar, use cases, categories and
+    sources by domain.
+- "Emerging technology" tab, aimed at early adoption. It has the same subtopics
+  and layout as "Current technology", with separate settings (checkboxes and a
+  1-15 sources slider) and results.
+  - A scouting agent looks for experimental, early-stage and startup technology
+    from the last 12-18 months.
+  - It rates each technology's stage, maturity, momentum, potential and when
+    to adopt it, and says what an early adopter gains.
+  - It writes an early-adoption playbook and an assessment of bets, watch list
+    and risks.
+  - Charts: an opportunity map (maturity vs. potential), stage, when to adopt,
+    momentum, use cases, categories and sources by domain.
+- Each technology tab has a Settings sub-tab with the subtopic checkboxes, the
+  sources slider and its run button. Subtopic sub-tabs only show results.
+
+### Changed
+
+- "Run all agents" in the sidebar also runs the selected subtopics of both
+  technology tabs.
+- Saved sessions also keep the technology results.
+
 ## [0.2.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
