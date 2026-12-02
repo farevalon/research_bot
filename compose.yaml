@@ -1,0 +1,18 @@
+# Local run:  docker compose up --build   ->  http://localhost:8501
+services:
+  research-bot:
+    build: .
+    image: research-bot:latest
+    ports:
+      - "${HOST_PORT:-8501}:8501"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RESEARCH_BOT_DATA_DIR: /data
+    volumes:
+      - research-bot-data:/data
+    restart: unless-stopped
+
+volumes:
+  research-bot-data:

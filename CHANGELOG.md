@@ -10,6 +10,34 @@ output, $5 for 5-minute and $8 for 1-hour cache writes, and $0.20 cache reads.
 It is what the same usage would cost through the Claude API, not necessarily
 what a Claude subscription bills.
 
+## [0.6.0] - 2026-12-02
+
+Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
+**1,326,309**.
+
+| Token type | Count |
+|---|---|
+| Input | 42 |
+| Output | 9,602 |
+| Cache write | 42,062 |
+| Cache read | 1,274,603 |
+| **Cost (USD)** | **$0.78** |
+
+The figures exclude any OpenRouter or OpenAlex usage of the app itself. The
+session also produced the IEEE pull request (0.5.0); this entry counts the
+stretch from the start of the session to the IEEE question. Committing and
+opening both pull requests came later and is not counted.
+
+### Added
+
+- Docker deployment: a `Dockerfile` (multi-stage uv build, non-root user,
+  health check, listens on `$PORT` for cloud platforms) and a `compose.yaml`
+  for running locally with the data in a named volume. See the README's
+  Docker section for local and cloud use.
+- `RESEARCH_BOT_DATA_DIR` environment variable to move the vector database
+  and saved sessions out of the repository's `data/` folder (the image uses
+  `/data`).
+
 ## [0.5.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:

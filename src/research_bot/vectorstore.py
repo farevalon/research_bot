@@ -16,7 +16,6 @@ import json
 import re
 import threading
 from dataclasses import dataclass
-from pathlib import Path
 
 import chromadb
 from chromadb.api.shared_system_client import SharedSystemClient
@@ -24,8 +23,9 @@ from langchain_chroma import Chroma
 
 from research_bot.embeddings import DUPLICATE_SIMILARITY, OpenRouterEmbeddings, paper_text
 from research_bot.openalex import Paper
+from research_bot.paths import DATA_DIR
 
-DB_DIR = Path(__file__).resolve().parents[2] / "data" / "vectordb"
+DB_DIR = DATA_DIR / "vectordb"
 _write_lock = threading.Lock()
 
 
