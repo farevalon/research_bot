@@ -1,0 +1,20 @@
+# Keep the build context small and never bake secrets or local data into the image.
+.git
+.venv
+.env
+.env.*
+!.env.example
+data
+docs
+.claude
+.agents
+**/__pycache__
+**/*.py[oc]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.log
+tmp
+Dockerfile
+compose.yaml
+setup_project.py

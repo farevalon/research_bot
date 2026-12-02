@@ -162,6 +162,48 @@ uv run streamlit run streamlit_app.py
 | `OPENROUTER_API_KEY` | Yes, for AI summaries, web research and embeddings | Without it, papers are still listed with abstracts |
 | `OPENROUTER_MODEL` | No | Default model id (default `openai/gpt-6-luna`) |
 | `OPENALEX_API_KEY` | Recommended | Free at <https://openalex.org/settings/api>. Without it, requests share a small daily budget per IP address |
+| `RESEARCH_BOT_DATA_DIR` | No | Folder for the vector database and saved sessions (default `data/` in the repo). Read from the process environment, not from `.env` |
+
+## Docker
+
+The image runs the same app and works locally or on any container platform.
+API keys are passed in at run time and never baked into the image.
+
+**Locally** with Docker Compose (reads `.env` if present, keeps data in the
+`research-bot-data` volume):
+
+```bash
+docker compose up --build        # http://localhost:8501
+HOST_PORT=8080 docker compose up # use another host port
+```
+
+**Plain Docker:**
+
+```bash
+docker build -t research-bot .
+docker run --rm -p 8501:8501 --env-file .env -v research-bot-data:/data research-bot
+```
+
+**In the cloud** (Google Cloud Run, Azure Container Apps, AWS App Runner,
+Render, Fly.io, ...): push the image to a registry and deploy it.
+
+- Set `OPENROUTER_API_KEY` (and optionally `OPENALEX_API_KEY`,
+  `OPENROUTER_MODEL`) as secrets or environment variables of the service.
+- The container listens on `$PORT` (default 8501), which these platforms set.
+- The vector database and saved sessions live in `/data`. Mount a persistent
+  volume there to keep the paper memory across restarts; without one, it
+  starts empty after each redeploy.
+- The app has no login. Put it behind the platform's authentication (e.g.
+  Cloud Run IAM, an identity-aware proxy) before exposing it publicly, since
+  every visitor spends your OpenRouter credit.
+- The image has a health check on `/_stcore/health`.
+
+Example for Cloud Run:
+
+```bash
+gcloud run deploy research-bot --source . --port 8501 \
+  --set-secrets OPENROUTER_API_KEY=openrouter-key:latest --no-allow-unauthenticated
+```
 
 ## Project layout
 
@@ -179,6 +221,8 @@ src/research_bot/
   runner.py                 Runs agents in parallel and streams their progress
   charts.py                 ECharts options for all charts
   sessions.py               Save and load sessions
+  paths.py                  Data folder (RESEARCH_BOT_DATA_DIR override)
+Dockerfile, compose.yaml    Container image and local Compose setup
 ```
 
 ## Contributors

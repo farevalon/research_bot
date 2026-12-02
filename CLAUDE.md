@@ -24,6 +24,7 @@ Environment and layout:
 - `uv run streamlit run streamlit_app.py` — run the app
 - `uvx ty check streamlit_app.py src` — type-check
 - `uv add <pkg>` — add a dependency
+- `docker compose up --build` — run the app in Docker (data in the `research-bot-data` volume)
 
 Secrets go in `.env` (see `.env.example`):
 
@@ -31,7 +32,7 @@ Secrets go in `.env` (see `.env.example`):
 - `OPENROUTER_MODEL`: optional.
 - `OPENALEX_API_KEY`: optional. Without it, all requests share a tiny per-IP daily budget and quickly hit HTTP 429.
 
-The `data/` directory (vector DB, saved sessions) is gitignored.
+The `data/` directory (vector DB, saved sessions) is gitignored. `paths.DATA_DIR` locates it; the `RESEARCH_BOT_DATA_DIR` env var overrides it (Docker uses `/data`). The image installs the package non-editable, so never derive paths from `__file__` relative to the repo; use `DATA_DIR`.
 
 ## Testing without live calls
 
