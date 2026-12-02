@@ -1,0 +1,20 @@
+{
+  "enabledPlugins": {
+    "openrouter@openrouter": true,
+    "langchain-skills@langchain-skills": true
+  },
+  "extraKnownMarketplaces": {
+    "openrouter": {
+      "source": {
+        "source": "github",
+        "repo": "OpenRouterTeam/skills"
+      }
+    },
+    "langchain-skills": {
+      "source": {
+        "source": "github",
+        "repo": "langchain-ai/langchain-skills"
+      }
+    }
+  }
+}
