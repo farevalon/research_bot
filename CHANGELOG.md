@@ -60,6 +60,10 @@ These figures exclude any OpenRouter or OpenAlex usage of the app itself.
 
 ### Fixed
 
+- Parallel agents no longer crash when they open the vector database at the
+  same time ("Could not connect to tenant default_tenant", `KeyError` on the
+  database path, "'RustBindingsAPI' object has no attribute 'bindings'"). The
+  Chroma client is now created once under a lock and recreated if it breaks.
 - An open-access copy of a paper is now preferred over its closed duplicate.
 
 ## [0.1.0] - 2026-12-02

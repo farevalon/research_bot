@@ -16,10 +16,10 @@ import json
 import re
 import threading
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 import chromadb
+from chromadb.api.shared_system_client import SharedSystemClient
 from langchain_chroma import Chroma
 
 from research_bot.embeddings import DUPLICATE_SIMILARITY, OpenRouterEmbeddings, paper_text
@@ -41,10 +41,36 @@ class CachedPaper:
         return self.similarity < 1.0
 
 
-@lru_cache(maxsize=1)
+_client_lock = threading.Lock()
+_client_instance: chromadb.ClientAPI | None = None
+
+
 def _client() -> chromadb.ClientAPI:
-    DB_DIR.mkdir(parents=True, exist_ok=True)
-    return chromadb.PersistentClient(path=str(DB_DIR))
+    """One shared Chroma client per process, created under a lock.
+
+    Chroma's client creation is not thread-safe: parallel agents creating it at
+    once can get a half-started shared system ("Could not connect to tenant"),
+    and the failing one then stops it for everyone (KeyError on the DB path,
+    "RustBindingsAPI has no attribute bindings"). A client broken that way is
+    replaced, after resetting Chroma's process-wide system cache.
+    """
+    global _client_instance
+    with _client_lock:
+        if _client_instance is not None:
+            try:
+                _client_instance.heartbeat()
+                return _client_instance
+            except Exception:
+                _client_instance = None
+                SharedSystemClient.clear_system_cache()
+        DB_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            _client_instance = chromadb.PersistentClient(path=str(DB_DIR))
+        except Exception:
+            # A stale or stopped system from an earlier failure: reset and retry once.
+            SharedSystemClient.clear_system_cache()
+            _client_instance = chromadb.PersistentClient(path=str(DB_DIR))
+        return _client_instance
 
 
 def _collection_name(embedding_model: str) -> str:
