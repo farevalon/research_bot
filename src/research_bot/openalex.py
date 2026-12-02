@@ -8,6 +8,7 @@ slots but never exceed MAX_ABSTRACT_ONLY_SHARE of the returned list.
 
 import os
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -52,6 +53,23 @@ class Paper:
     is_open_access: bool
     cited_by: int
     abstract: str
+    relevance: float | None = None  # Cosine similarity to the topic, if ranked
+    # (author key, display name, first institution); key is the OpenAlex author id
+    author_list: tuple[tuple[str, str, str], ...] = ()
+
+
+def _author_list(authorships: list[dict]) -> tuple[tuple[str, str, str], ...]:
+    result = []
+    for a in authorships:
+        author = a.get("author") or {}
+        name = author.get("display_name") or ""
+        if not name:
+            continue
+        institutions = a.get("institutions") or []
+        institution = (institutions[0].get("display_name") or "") if institutions else ""
+        key = _short_id(author.get("id")) or name.lower()
+        result.append((key, name, institution))
+    return tuple(result)
 
 
 def _short_id(openalex_url: str | None) -> str:
@@ -103,6 +121,7 @@ def _to_paper(work: dict, allowed: set[str]) -> Paper:
         is_open_access=is_oa,
         cited_by=work.get("cited_by_count") or 0,
         abstract=_rebuild_abstract(work.get("abstract_inverted_index")),
+        author_list=_author_list(work.get("authorships") or []),
     )
 
 
@@ -160,12 +179,17 @@ def fetch_recent_papers(
     limit: int = 15,
     max_abstract_share: float = MAX_ABSTRACT_ONLY_SHARE,
     publishers: list[str] | None = None,
+    relevance_filter: Callable[[list[Paper]], list[Paper]] | None = None,
+    balance_publishers: bool = False,
 ) -> list[Paper]:
     """Return up to `limit` recent papers on `query`, open access first.
 
     `publishers` limits the sources (labels from ALL_PUBLISHERS; default all).
+    `relevance_filter`, if given, receives all candidates and returns the ones
+    to keep (e.g. the most semantically relevant) before the newest are picked.
     Abstract-only (closed) papers fill free slots up to `max_abstract_share`
-    (0-1) of the returned list.
+    (0-1) of the returned list. `balance_publishers` picks round-robin across publishers
+    (newest first within each) instead of the newest overall.
     """
     allowed = set(publishers if publishers is not None else ALL_PUBLISHERS)
     publisher_ids = [pid for pid, label in PUBLISHERS.items() if label in allowed]
@@ -197,15 +221,40 @@ def fetch_recent_papers(
         futures = {name: pool.submit(_query, base, extra, allowed) for name, extra in queries.items()}
         results = {name: future.result() for name, future in futures.items()}
 
-    candidates = results.get("open", []) + results.get("arxiv", [])
-    open_papers = [p for p in _dedupe_newest_first(candidates) if p.is_open_access][:limit]
+    # Dedupe open access first, so an OA copy wins over the closed version.
+    open_candidates = _dedupe_newest_first(results.get("open", []) + results.get("arxiv", []))
+    open_titles = {p.title.lower() for p in open_candidates}
+    closed_candidates = [
+        p for p in _dedupe_newest_first(results.get("closed", [])) if p.title.lower() not in open_titles
+    ]
+    candidates = sorted(
+        open_candidates + closed_candidates, key=lambda p: p.published, reverse=True
+    )
+    if relevance_filter and candidates:
+        candidates = relevance_filter(candidates)
 
-    closed_slots = max_abstract_only(len(open_papers), limit, max_abstract_share)
-    open_titles = {p.title.lower() for p in open_papers}
-    closed_papers = [
-        p
-        for p in _dedupe_newest_first(results.get("closed", []))
-        if p.title.lower() not in open_titles and not p.is_open_access
-    ][:closed_slots]
+    open_all = [p for p in candidates if p.is_open_access]
+    closed_all = [p for p in candidates if not p.is_open_access]
+    # Open access first; abstract-only papers only fill free slots, up to the cap.
+    n_open = min(len(open_all), limit)
+    n_closed = min(len(closed_all), max_abstract_only(n_open, limit, max_abstract_share))
 
-    return sorted(open_papers + closed_papers, key=lambda p: p.published, reverse=True)
+    selected = _pick(open_all, n_open, balance_publishers) + _pick(
+        closed_all, n_closed, balance_publishers
+    )
+    return sorted(selected, key=lambda p: p.published, reverse=True)
+
+
+def _pick(papers: list[Paper], k: int, balance_publishers: bool) -> list[Paper]:
+    """Take `k` papers (given newest first), optionally round-robin across publishers."""
+    if not balance_publishers:
+        return papers[:k]
+    queues: dict[str, list[Paper]] = {}
+    for p in papers:  # Publishers ordered by their newest paper
+        queues.setdefault(p.publisher, []).append(p)
+    picked: list[Paper] = []
+    while len(picked) < k and any(queues.values()):
+        for queue in queues.values():
+            if queue and len(picked) < k:
+                picked.append(queue.pop(0))
+    return picked

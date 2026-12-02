@@ -15,6 +15,8 @@ class Topic:
     icon: str
     query: str
     focus: str  # Extra guidance for the LLM's topic assessment
+    # Also tag the sensors and technologies each paper uses (extra chart)
+    track_technologies: bool = False
 
 
 TOPICS: list[Topic] = [
@@ -66,6 +68,7 @@ TOPICS: list[Topic] = [
         icon=":material/sensors:",
         query='("internet of things" OR IoT OR "wireless sensor network" OR "edge computing") AND ("environmental monitoring" OR "environment monitoring" OR "smart environment")',
         focus="sensor networks and devices, connectivity (LoRaWAN, NB-IoT), edge/cloud processing, data quality and calibration, energy autonomy and real deployments",
+        track_technologies=True,
     ),
     Topic(
         key="new_trends",

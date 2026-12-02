@@ -4,11 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-Streamlit app (`streamlit_app.py`) that, per research topic, runs a LangChain/LangGraph "research agent" on button press: it finds the latest papers via OpenAlex, reads open-access full texts, and has an OpenRouter model write per-paper summaries, a topic summary/assessment and structured data for charts (theme/trend radar charts, method bar chart). User-facing docs are in `README.md`; keep `README.md` and `CHANGELOG.md` (Keep a Changelog format) updated with user-visible changes.
+`streamlit_app.py` is a Streamlit app driven by a LangGraph research agent that calls OpenRouter models:
 
-Python 3.14 (not 3.15: `zstandard`, a transitive LangSmith dependency, has no 3.15 Windows wheel). `uv_build` backend, src layout. No test suite or linter configured.
+- **Latest research**: per topic, the agent finds recent papers through OpenAlex and reads open-access full texts. It then writes per-paper summaries, a topic summary and assessment, and structured data for charts.
 
-The package is spelled `reserarch_bot` (sic) everywhere; keep it consistent.
+User-facing docs are in `README.md`. Keep `README.md` and `CHANGELOG.md` (Keep a Changelog format) updated with user-visible changes. Each CHANGELOG release entry also records the Claude Code tokens used for its PR. To get the number, sum `message.usage` (input, output, cache creation, cache read) over unique message ids in the session transcript `.jsonl`.
+
+Environment and layout:
+
+- **Python 3.14**, not 3.15: `zstandard`, a transitive LangSmith dependency, has no 3.15 Windows wheel.
+- **Packaging:** `uv_build` backend, src layout. The package is `research_bot` (project `research-bot`), but the repository folder is still named `reserarch_bot`.
+- **No test suite or linter** is configured.
 
 ## Commands
 
@@ -17,20 +23,56 @@ The package is spelled `reserarch_bot` (sic) everywhere; keep it consistent.
 - `uvx ty check streamlit_app.py src` — type-check
 - `uv add <pkg>` — add a dependency
 
-Secrets go in `.env` (see `.env.example`): `OPENROUTER_API_KEY` (required for AI summaries), optional `OPENROUTER_MODEL`, and `OPENALEX_API_KEY`. Without an OpenAlex key, all requests share a tiny per-IP daily budget and quickly hit HTTP 429, so avoid burning live requests in tests; for UI checks use `streamlit.testing.v1.AppTest` with a fake result in `st.session_state["result_<topic_key>"]` or a monkeypatched `reserarch_bot.agent.run_research`.
+Secrets go in `.env` (see `.env.example`):
 
-## Architecture (`src/reserarch_bot/`)
+- `OPENROUTER_API_KEY`: required for analysis and embeddings.
+- `OPENROUTER_MODEL`: optional.
+- `OPENALEX_API_KEY`: optional. Without it, all requests share a tiny per-IP daily budget and quickly hit HTTP 429.
 
-- `topics.py` — the topic list (label, icon, OpenAlex boolean query, LLM focus). Queries must not contain commas (OpenAlex filter separator).
-- `openalex.py` — paper search. Sources are IEEE, Springer (Nature lineage), Copernicus (publisher lineage IDs in `PUBLISHERS`) and arXiv (source ID); callers pass the selected subset (`ALL_PUBLISHERS` labels). Up to three queries run concurrently per topic: open-access publishers, arXiv, closed publishers. Open-access papers are preferred; closed "abstract-only" papers only fill remaining slots, capped at a share of the list (`max_abstract_only`, default `MAX_ABSTRACT_ONLY_SHARE` = 30%). Max 15 papers. HTTP 429 is retried with backoff.
-- `fulltext.py` — downloads OA PDFs in parallel and extracts the first pages with `pypdf` (best effort; HTML/paywall responses are skipped).
-- `agent.py` — LangGraph `StateGraph`: `search_papers → read_full_texts → analyze` (ends early if no papers). `analyze` uses `ChatOpenRouter.with_structured_output(TopicAnalysis)`. The model defines a theme/method vocabulary and tags each paper from it; `theme_counts`/`method_counts` count in code and drop off-list labels. Abstract-only papers get an empty summary (the UI shows their abstract instead). `run_research` streams `(node, state)`; `run_research_many` runs several topics in a thread pool and yields `RunEvent`s through a queue. `MODEL_OPTIONS` feeds the model dropdown (`DEFAULT_MODEL` is GPT-6 Luna).
-- `charts.py` — builds ECharts option dicts for `st.echarts_chart` (radar series use `series.data`; bar charts use a dataframe in `dataset.source`).
+The `data/` directory (vector DB, saved sessions) is gitignored.
 
-In the app, worker threads never call `st.*`: `run_agents` consumes `RunEvent`s in the script thread and updates one `st.status` per topic. Results live in `st.session_state["result_<topic_key>"]`; nothing runs until a "Run research agent" button is pressed (per topic, or for all checked topics from the sidebar). Sidebar settings are bundled in `RunSettings`.
+## Testing without live calls
+
+Avoid spending OpenRouter credit or OpenAlex budget in tests:
+
+- **UI:** use `streamlit.testing.v1.AppTest`. Put a fake state in `st.session_state["result_<topic_key>"]`, or monkeypatch `research_bot.agent.run_research` with a generator yielding `(node, state)`.
+- **Paper selection:** monkeypatch `openalex._query`.
+- **Memory and groups:** use a fake `Embeddings` with a temporary Chroma dir.
+
+Widget keys double as the settings store: helpers read them with `st.session_state.get(key, default)`, so the sidebar's run-all button can use values from the Home sub-tab.
+
+## Architecture (`src/research_bot/`)
+
+- `topics.py` — the research topics: label, icon, OpenAlex boolean query, LLM focus, and `track_technologies` (adds the sensors and technology chart; on for IoT). Queries must not contain commas, because OpenAlex uses them to separate filters.
+- `openalex.py` — paper search.
+  - **Sources:** IEEE, Springer (Nature lineage) and Copernicus are publisher lineage IDs in `PUBLISHERS`; arXiv is a source ID. Callers pass the selected subset of `ALL_PUBLISHERS`.
+  - **Queries:** up to three run concurrently per topic: open-access publishers, arXiv, closed publishers. HTTP 429 is retried with backoff.
+  - **Dedup:** open-access results are deduped first, so an OA copy beats its closed version.
+  - **Ranking hook:** an optional `relevance_filter` (embedding ranking) runs before selection.
+  - **Selection:** open access first. Closed "abstract-only" papers only fill free slots, capped by `max_abstract_only` at a share of the list. `balance_publishers` picks round-robin across publishers.
+- `fulltext.py` — downloads OA PDFs in parallel and extracts the first pages with `pypdf`. Best effort: HTML/paywall responses are skipped.
+- `embeddings.py` — `OpenRouterEmbeddings`, a LangChain `Embeddings` subclass calling OpenRouter `/embeddings`. It caches vectors and records usage (`drain_usage`). `rank_by_relevance` drops near-duplicates and keeps the most topic-relevant candidates.
+- `vectorstore.py` — `PaperStore`: a persistent Chroma store in `data/vectordb`, one collection per embedding model.
+  - `lookup` reuses stored summaries by id or near-duplicate (cosine ≥ 0.95).
+  - `upsert` stores papers, summaries and authors; `author_history` feeds the research groups.
+- `groups.py` — `identify_groups`: authors on ≥2 papers (this run plus history) are merged into co-authorship clusters with a union-find. The id is `RG-` plus a hash of the lead author.
+- `agent.py` — the research graph: `search_papers → check_memory → read_full_texts → analyze → store_results`. It ends early if no papers are found.
+  - **analyze:** uses `ChatOpenRouter.with_structured_output(TopicAnalysis, include_raw=True)`; the raw message supplies tokens and cost. The model defines vocabularies (themes, methods, application domains, and technologies when the topic tracks them) and tags each paper from them. The `*_counts` methods count in code and drop off-list labels.
+  - **Empty summaries:** abstract-only papers and cached papers get an empty summary. Cached summaries are filled back in afterwards.
+  - **Helpers:** `embedder` and `store` live in the state only during a run (`RUNTIME_KEYS`) and are cleared before results are stored.
+  - **Config:** `RunConfig` bundles the settings; `research_job` wraps a run as a `runner.Job`.
+- `runner.py` — `run_parallel(jobs, max_workers)` runs jobs in a thread pool and yields `RunEvent`s through a queue.
+- `charts.py` — ECharts option dicts for `st.echarts_chart`. Radar series use `series.data`; bar charts use a dataframe in `dataset.source`, and count bars return `(option, height)`.
+- `sessions.py` — pickles the `result_*` and `usage_log` session keys to `data/sessions`. `load_session` refuses paths outside that folder.
+
+**In the app:**
+
+- Worker threads never call `st.*`: `run_agents` consumes `RunEvent`s in the script thread and updates one `st.status` per job.
+- Results live in `st.session_state["result_<topic_key>"]`, and each run's usage is appended to `usage_log`.
+- Nothing runs until a run button is pressed: Home, Settings, or the sidebar's run-all button.
 
 ## Repo tooling
 
-- `setup_project.py` is the one-time bootstrap script that created this repo; not part of the app.
+- `setup_project.py` is the one-time bootstrap script that created this repo; it is not part of the app.
 - `.claude/settings.json` enables the project-scoped `openrouter` and `langchain-skills` plugins.
-- `.claude/skills/developing-with-streamlit` and `.agents/skills/developing-with-streamlit` are symlinks into `.venv/Lib/site-packages/streamlit/...`; they break if `.venv` is missing. Restore with `uv sync` then `uv run streamlit skills --yes`. Use this skill for any Streamlit work.
+- `.claude/skills/developing-with-streamlit` and `.agents/skills/developing-with-streamlit` are symlinks into `.venv/Lib/site-packages/streamlit/...`, so they break if `.venv` is missing. Restore them with `uv sync`, then `uv run streamlit skills --yes`. Use this skill for any Streamlit work.

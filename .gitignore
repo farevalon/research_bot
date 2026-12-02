@@ -55,3 +55,6 @@ docs/
 
 vector_store/
 data/
+
+# Local vector database and saved sessions
+data/
