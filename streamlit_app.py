@@ -1,4 +1,4 @@
-"""Research bot: latest papers per topic, analyzed by a LangChain research agent.
+"""Research bot: latest papers, current and emerging technology, analyzed by LangChain agents.
 
 Run with:  uv run streamlit run streamlit_app.py
 """
@@ -30,6 +30,17 @@ from research_bot.vectorstore import CachedPaper
 from research_bot.embeddings import DEFAULT_EMBEDDING_MODEL, EMBEDDING_OPTIONS
 from research_bot.openalex import ALL_PUBLISHERS, MAX_ABSTRACT_ONLY_SHARE, Paper
 from research_bot.runner import Job, run_parallel
+from research_bot.tech import (
+    LENSES,
+    MAX_SOURCES,
+    TECH_TOPICS,
+    TechConfig,
+    TechLens,
+    TechState,
+    TechTopic,
+    item_rows,
+    tech_job,
+)
 from research_bot.topics import TOPICS, Topic
 
 load_dotenv()
@@ -95,8 +106,16 @@ def research_result_key(topic: Topic) -> str:
     return f"result_{topic.key}"
 
 
+def tech_result_key(topic: TechTopic, lens: TechLens) -> str:
+    return f"{lens.prefix}_result_{topic.key}"
+
+
 def selected_research_topics() -> list[Topic]:
     return [t for t in TOPICS if st.session_state.get(f"include_{t.key}", True)]
+
+
+def selected_tech_topics(lens: TechLens) -> list[TechTopic]:
+    return [t for t in TECH_TOPICS if st.session_state.get(f"{lens.prefix}_include_{t.key}", True)]
 
 
 def parallel_workers() -> int:
@@ -113,6 +132,14 @@ def research_config(lookback_months: int, model: str, embedding_model: str) -> R
         parallel_workers=parallel_workers(),
         max_papers=st.session_state.get("max_papers", PAPER_LIMIT),
         balance_publishers=st.session_state.get("balance_publishers", False),
+    )
+
+
+def tech_config(model: str, lens: TechLens) -> TechConfig:
+    return TechConfig(
+        model=model,
+        max_sources=st.session_state.get(f"{lens.prefix}_max_sources", MAX_SOURCES),
+        lens=lens.key,
     )
 
 
@@ -136,6 +163,18 @@ def research_jobs(topics: list[Topic], config: RunConfig) -> list[AgentJob]:
         for t in topics
         if config.publishers
     ]
+
+
+def tech_jobs(topics: list[TechTopic], model: str, lens: TechLens) -> list[AgentJob]:
+    config = tech_config(model, lens)
+    return [
+        AgentJob(tech_result_key(t, lens), f"{t.label} ({lens.key})", tech_job(t.key, config))
+        for t in topics
+    ]
+
+
+def all_tech_jobs(model: str) -> list[AgentJob]:
+    return [job for lens in LENSES.values() for job in tech_jobs(selected_tech_topics(lens), model, lens)]
 
 
 def run_agents(jobs: list[AgentJob]) -> None:
@@ -444,7 +483,7 @@ def render_research_home(make_config: Callable[[], RunConfig]) -> None:
             max_value=8,
             value=DEFAULT_WORKERS,
             key="parallel_workers",
-            help="How many topics are researched at once, and how many PDFs each "
+            help="How many agents run at once (all tabs), and how many PDFs each research "
             "topic downloads at once. Lower it if OpenAlex reports rate limits.",
         )
 
@@ -487,6 +526,182 @@ def render_research_home(make_config: Callable[[], RunConfig]) -> None:
     render_research_overview()
 
 
+# --- Current technology ------------------------------------------------------------
+
+
+def render_tech_result(topic: TechTopic, state: TechState, lens: TechLens) -> None:
+    sources = state.get("sources") or []
+    run_caption(state, f"{len(sources)} web sources")
+    if not sources:
+        st.info(state.get("skipped_analysis") or "The web search returned no sources.")
+        return
+    landscape = state.get("landscape")
+    rows = item_rows(landscape) if landscape else []
+
+    emerging = lens.key == "emerging"
+    with st.container(horizontal=True):
+        st.metric("Sources", len(sources), border=True)
+        st.metric("Technologies", len(rows), border=True)
+        if emerging:
+            st.metric("Adopt now", sum(r.get("Adoption") == "Adopt now" for r in rows), border=True)
+            st.metric("High potential (8+)", sum(r.get("Potential", 0) >= 8 for r in rows), border=True)
+        else:
+            st.metric("Hardware", sum(r["Category"] == "Hardware" for r in rows), border=True)
+            st.metric("High momentum (8+)", sum(r["Momentum"] >= 8 for r in rows), border=True)
+
+    if landscape:
+        st.subheader("Overview")
+        with st.container(border=True):
+            st.markdown("#### :material/summarize: General summary")
+            st.markdown(landscape.overall_summary)
+            st.markdown(
+                "#### :material/flag: Early-adoption playbook"
+                if emerging
+                else "#### :material/verified: Best practices"
+            )
+            st.markdown(landscape.best_practices)
+            st.markdown("#### :material/fact_check: Assessment")
+            st.markdown(landscape.assessment)
+
+        st.subheader("Early-adopter radar" if emerging else "Technology landscape")
+        grid = st.grid(2, border=True)
+        with grid.cell():
+            if emerging:
+                st.markdown("**Opportunity map: maturity vs potential**")
+                st.caption("Top left (high potential, still immature) is the early-adopter sweet spot.")
+                st.echarts_chart(
+                    charts.tech_scatter(rows, "Maturity", "Potential"),
+                    height=380,
+                    alt=f"Emerging {topic.label} technologies by maturity and potential impact",
+                )
+            else:
+                st.markdown("**Maturity vs momentum**")
+                st.echarts_chart(
+                    charts.tech_maturity_momentum(rows),
+                    height=380,
+                    alt=f"{topic.label} technologies by maturity and adoption momentum",
+                )
+        with grid.cell():
+            st.markdown("**Fastest-growing technologies**")
+            fastest = max(rows, key=lambda r: r["Momentum"])["Name"] if rows else "n/a"
+            st.echarts_chart(
+                charts.tech_momentum_radar(rows),
+                height=380,
+                alt=f"Momentum of the top {topic.label} technologies, highest: {fastest}",
+            )
+        with grid.cell():
+            count_bar_chart(
+                "Use cases (application domains)",
+                charts.application_domains_bar(landscape.domain_counts()),
+                f"{topic.label} technologies per application domain, most common: "
+                f"{top_label(landscape.domain_counts())}",
+            )
+        with grid.cell():
+            count_bar_chart(
+                "Technologies by category",
+                charts.tech_categories_bar(rows),
+                f"Number of {topic.label} technologies per category",
+            )
+        if emerging and rows:
+            with grid.cell():
+                count_bar_chart(
+                    "Stage",
+                    charts.tech_column_bar(rows, "Stage"),
+                    f"Number of emerging {topic.label} technologies per development stage",
+                )
+            with grid.cell():
+                count_bar_chart(
+                    "When to adopt",
+                    charts.tech_column_bar(rows, "Adoption"),
+                    f"Number of emerging {topic.label} technologies per adoption window",
+                )
+        score = st.column_config.ProgressColumn(min_value=0, max_value=10, format="%d")
+        st.dataframe(
+            pd.DataFrame(rows),
+            hide_index=True,
+            column_config={"Maturity": score, "Momentum": score, "Potential": score},
+            alt=f"{lens.label}: {topic.label} software, frameworks, tools and hardware with scores",
+        )
+    else:
+        st.warning(state.get("skipped_analysis", "No analysis available."), title="AI analysis unavailable")
+
+    st.subheader("Sources")
+    notes = {n.id: n.summary for n in landscape.sources} if landscape else {}
+    for s in sources:
+        with st.container(border=True):
+            st.markdown(f"**{s['id']} · [{escape_md(s['title'])}]({s['url']})**")
+            st.caption(s["domain"])
+            if note := notes.get(s["id"]):
+                st.markdown(escape_md(note))
+    count_bar_chart(
+        "Sources by website",
+        charts.sources_by_domain_bar(sources),
+        f"Number of cited {topic.label} sources per website",
+    )
+
+
+TECH_INTROS = {
+    "current": "The technology agent searches the web for the current software, frameworks, "
+    "tools and hardware and the best practices in each subtopic, citing up to 15 sources.",
+    "emerging": "The scouting agent searches the web for emerging, experimental and startup "
+    "technology in each subtopic (new products, early open-source projects, betas and research "
+    "prototypes from the last 12-18 months). It rates their stage, potential and when to adopt "
+    "them, for an early-adopter advantage, citing up to 15 sources.",
+}
+
+
+def render_tech_settings(model: str, lens: TechLens) -> None:
+    st.markdown(TECH_INTROS[lens.key])
+    with st.container(border=True):
+        st.markdown("**Subtopics**")
+        for topic in TECH_TOPICS:
+            st.checkbox(f"{topic.icon} {topic.label}", value=True, key=f"{lens.prefix}_include_{topic.key}")
+    st.slider(
+        "Max web sources per subtopic",
+        min_value=1,
+        max_value=MAX_SOURCES,
+        value=MAX_SOURCES,
+        key=f"{lens.prefix}_max_sources",
+        help="OpenRouter's web search is billed per result.",
+    )
+    selected = selected_tech_topics(lens)
+    if not selected:
+        st.warning("Select at least one subtopic.", title="No subtopics")
+    agent_name = "scouting agent" if lens.key == "emerging" else "technology agent"
+    if st.button(
+        f"Run {agent_name} for {len(selected)} selected subtopic{'s' if len(selected) != 1 else ''}",
+        type="primary",
+        icon=":material/rocket_launch:" if lens.key == "emerging" else ":material/travel_explore:",
+        disabled=not selected,
+        key=f"run_{lens.prefix}",
+    ):
+        run_agents(tech_jobs(selected, model, lens))
+
+    rows = []
+    for topic in TECH_TOPICS:
+        if state := st.session_state.get(tech_result_key(topic, lens)):
+            totals = usage_totals(state.get("usage", []))
+            landscape = state.get("landscape")
+            rows.append(
+                {
+                    "Subtopic": topic.label,
+                    "Last run": state.get("ran_at", ""),
+                    "Sources": len(state.get("sources") or []),
+                    "Technologies": len(landscape.items) if landscape else 0,
+                    "Tokens": int(totals["input"] + totals["output"]),
+                    "Cost (USD)": totals["cost"],
+                }
+            )
+    if rows:
+        st.subheader("Overview of the last runs")
+        st.dataframe(
+            pd.DataFrame(rows),
+            hide_index=True,
+            column_config={"Cost (USD)": st.column_config.NumberColumn(format="$%.4f")},
+            alt=f"{lens.label}: sources, technologies, tokens and cost of the latest run per subtopic",
+        )
+
+
 # --- Page ----------------------------------------------------------------------------
 
 with st.sidebar:
@@ -514,15 +729,16 @@ with st.sidebar:
         "relevant half) and powers the vector database that reuses summaries of papers "
         "seen before. Off disables both.",
     ) or ""
-    n_jobs = len(selected_research_topics())
+    n_jobs = len(selected_research_topics()) + sum(len(selected_tech_topics(lens)) for lens in LENSES.values())
     run_everything = st.button(
         f"Run all agents ({n_jobs})",
         type="primary",
         icon=":material/play_arrow:",
         width="stretch",
         disabled=not n_jobs,
-        help="Runs the research agent for all selected topics in parallel, with the "
-        "parameters set in the Home tab.",
+        help="Runs the research agent for the selected topics and the current and emerging "
+        "technology agents for their selected subtopics, in parallel, with the parameters set "
+        "in each tab.",
     )
     with st.container(horizontal=True):
         if st.button("Save session", icon=":material/save:", width="stretch"):
@@ -551,9 +767,14 @@ st.title(":material/science: Research bot")
 
 make_research_config = lambda: research_config(lookback_months, model, embedding_model)  # noqa: E731
 if run_everything:
-    run_agents(research_jobs(selected_research_topics(), make_research_config()))
+    run_agents(
+        research_jobs(selected_research_topics(), make_research_config())
+        + all_tech_jobs(model)
+    )
 
-(research_tab,) = st.tabs([":material/library_books: Latest research"])
+research_tab, *tech_tabs = st.tabs(
+    [":material/library_books: Latest research", *(f"{lens.icon} {lens.label}" for lens in LENSES.values())]
+)
 with research_tab:
     topics = selected_research_topics()
     sub_tabs = st.tabs([":material/home: Home", *(f"{t.icon} {t.label}" for t in topics)])
@@ -565,6 +786,19 @@ with research_tab:
                 render_research_result(topic, state)
             else:
                 st.info("No results yet. Run the research agent from the **Home** tab.", icon=":material/home:")
+
+for lens, lens_tab in zip(LENSES.values(), tech_tabs):
+    with lens_tab:
+        tech_topics = selected_tech_topics(lens)
+        sub_tabs = st.tabs([":material/tune: Settings", *(f"{t.icon} {t.label}" for t in tech_topics)])
+        with sub_tabs[0]:
+            render_tech_settings(model, lens)
+        for topic, tab in zip(tech_topics, sub_tabs[1:]):
+            with tab:
+                if state := st.session_state.get(tech_result_key(topic, lens)):
+                    render_tech_result(topic, state, lens)
+                else:
+                    st.info("No results yet. Run the agent from the **Settings** tab.", icon=":material/tune:")
 
 with usage_slot:
     totals = usage_totals(st.session_state.usage_log)

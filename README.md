@@ -1,13 +1,19 @@
 # Research bot
 
-A Streamlit app in which a LangChain/LangGraph research agent, using models on
-[OpenRouter](https://openrouter.ai), tracks the latest research:
+A Streamlit app with three tabs of LangChain/LangGraph agents that use models on
+[OpenRouter](https://openrouter.ai):
 
-- **Latest research**: for each environmental-monitoring topic, the agent
-  finds recent papers from **IEEE, Springer, Copernicus and arXiv** (via
+- **Latest research**: for each environmental-monitoring topic, a research
+  agent finds recent papers from **IEEE, Springer, Copernicus and arXiv** (via
   [OpenAlex](https://openalex.org)). It reads the **open-access full texts**
   and writes a summary per paper, a general summary and an assessment of the
   topic, and data for charts.
+- **Current technology**: for each technology area, an agent searches the web
+  (up to 15 sources). It reports the current software, frameworks, tools and
+  hardware, along with best practices.
+- **Emerging technology**: for the same technology areas, a scouting agent
+  searches the web (up to 15 sources) for experimental, early-stage and startup
+  technology worth adopting early, for an early-adopter advantage.
 
 Nothing runs until you press a run button. Results stay in the browser session,
 and you can save them to disk.
@@ -25,7 +31,7 @@ selected topics** button:
 |---|---|
 | Papers per topic | 3-30 papers (default 15) |
 | Max share of abstract-only papers | 0-100% cap on papers that aren't open access (default 30%). Open-access papers come first, and abstract-only papers only fill the remaining slots |
-| Parallel workers | 1-8 topics researched at once. Also sets how many PDFs each topic downloads at once |
+| Parallel workers | 1-8 agents at once, in all tabs. Also sets how many PDFs each topic downloads at once |
 | Balance sources (editorials) | Picks papers round-robin across the selected sources, so one publisher can't dominate the list |
 | Sources | IEEE, Springer, Copernicus and arXiv checkboxes |
 | Topics | Checkboxes for the topics to show and run |
@@ -52,6 +58,63 @@ Each topic sub-tab only shows results:
   in earlier runs stored in the vector database, form co-authorship groups. Each
   group gets a stable id (e.g. `RG-1A2B3C`) and is listed in a table.
 
+## Current technology tab
+
+Subtopics: AI · Data science · Geodata · Satellite data · Industrial
+automation · IoT
+
+The **Settings** sub-tab has subtopic checkboxes, a sources slider (1-15 web
+sources per subtopic) and a **Run agent for selected subtopics** button.
+
+Each subtopic sub-tab shows:
+
+- An overview, best practices and an assessment.
+- A table of software, frameworks, tools and hardware, with maturity and
+  momentum scores.
+- The cited sources.
+- Charts:
+  - Maturity vs. momentum.
+  - Momentum (radar).
+  - Use cases.
+  - Categories.
+  - Sources by domain.
+
+## Emerging technology tab
+
+This tab has the same subtopics and the same layout as Current technology: a
+**Settings** sub-tab with checkboxes, a sources slider (1-15) and a **Run
+scouting agent for selected subtopics** button, plus one sub-tab per
+subtopic. The two tabs keep separate settings and results.
+
+The scouting agent looks for technology that is gaining traction but isn't
+mainstream yet:
+
+- startup products;
+- new open-source projects with fast-growing communities;
+- public betas and previews;
+- research prototypes moving toward real use.
+
+The aim is an early-adopter advantage, the way people who started using AI
+coding agents such as Claude Code 1-2 years ago are now ahead. Each subtopic
+sub-tab shows:
+
+- An overview, an **early-adoption playbook** and an assessment (early-adopter
+  bets, watch list, risks such as hype or a startup disappearing, and
+  recommendations).
+- A table with each technology's organization, stage, maturity, momentum,
+  **potential**, **when to adopt** (adopt now, pilot within a year, or watch
+  for 1-2 years) and **early-adopter advantage**.
+- The cited sources.
+- Charts:
+  - Opportunity map: maturity vs. potential. High potential with low maturity
+    is the early-adopter sweet spot.
+  - Momentum (radar).
+  - Use cases.
+  - Categories.
+  - Stage.
+  - When to adopt.
+  - Sources by domain.
+
 ## Sidebar
 
 | Option | What it does |
@@ -59,7 +122,7 @@ Each topic sub-tab only shows results:
 | Publication window | 1, 2, 3, 6, 9, 12, 18 or 24 months (default 1 month) |
 | Model | GPT-6 Luna (default), GPT-6 Luna Pro, Claude Sonnet 5.5, Mistral Large 4, Mistral Medium 3.5, or any OpenRouter model id you type |
 | Embedding model | Model for relevance ranking and the vector database, or Off |
-| Run all agents | Runs every selected research topic at once |
+| Run all agents | Runs every selected research topic and current and emerging technology subtopic at once |
 | Save session / Load | Saves all results to `data/sessions/` and loads them back |
 | Tokens and cost | Total tokens and OpenRouter cost of the runs in this session |
 
@@ -90,7 +153,7 @@ uv run streamlit run streamlit_app.py
 
 | Variable | Required | Notes |
 |---|---|---|
-| `OPENROUTER_API_KEY` | Yes, for AI summaries and embeddings | Without it, papers are still listed with abstracts |
+| `OPENROUTER_API_KEY` | Yes, for AI summaries, web research and embeddings | Without it, papers are still listed with abstracts |
 | `OPENROUTER_MODEL` | No | Default model id (default `openai/gpt-6-luna`) |
 | `OPENALEX_API_KEY` | Recommended | Free at <https://openalex.org/settings/api>. Without it, requests share a small daily budget per IP address |
 
@@ -106,6 +169,7 @@ src/research_bot/
   vectorstore.py            Chroma paper memory (reuse, near-duplicates, authors)
   groups.py                 Research groups from recurring authors
   agent.py                  LangGraph research workflow and LLM analysis
+  tech.py                   LangGraph technology workflow (web search + analysis), current and emerging lenses
   runner.py                 Runs agents in parallel and streams their progress
   charts.py                 ECharts options for all charts
   sessions.py               Save and load sessions
