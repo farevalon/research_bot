@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from pypdf import PdfReader
 
-from reserarch_bot.openalex import Paper
+from research_bot.openalex import Paper
 
 log = logging.getLogger(__name__)
 

@@ -4,6 +4,62 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-02
+
+Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request
+(PR #1, including 0.1.0), up to this entry: **33,439,855**, of which:
+
+- 338 were input tokens;
+- 186,592 were output tokens;
+- 391,031 were cache-write tokens;
+- 32,861,894 were cache-read tokens.
+
+These figures exclude any OpenRouter or OpenAlex usage of the app itself.
+
+### Added
+
+- "Current technology" tab. It has a sub-tab per subtopic: AI, data science,
+  geodata, satellite data, industrial automation and IoT.
+  - A LangGraph agent searches the web through OpenRouter's web plugin (up to
+    15 sources per subtopic, set with a slider). It reports current software,
+    frameworks, tools and hardware, with best practices and an assessment.
+  - Charts: maturity vs. momentum, momentum radar, categories and sources by
+    domain.
+- Home sub-tab in "Latest research" and Settings sub-tab in "Current
+  technology" for all parameters, checkboxes and the run buttons. Topic
+  sub-tabs only show results.
+- Papers-per-topic slider (3-30).
+- "Balance sources (editorials)" toggle: picks papers round-robin across the
+  selected sources.
+- Use case / application domain charts in both tabs.
+- Sensors and technology chart for the "IoT and environment monitoring" topic.
+- Vector database (Chroma, `data/vectordb`) with OpenRouter embeddings.
+  - Ranks candidates by relevance.
+  - Reuses stored summaries and flags near-duplicate papers, which saves tokens.
+  - An embedding-model dropdown sits in the sidebar.
+- Research groups.
+  - Recurring authors are grouped into co-authorship groups with stable ids
+    (`RG-xxxxxx`).
+  - The groups appear on paper cards, in the AI summary, in a chart and in a
+    table.
+- Sidebar items:
+  - "Run all agents" button for both tabs.
+  - Save session and load session (`data/sessions`).
+  - Total tokens and cost.
+
+### Changed
+
+- The publication window is a slider from 1 to 24 months; the default is now
+  1 month.
+- The sidebar now holds only the publication window, model, embedding model,
+  the run-all button, sessions, and tokens and cost.
+- The package was renamed from `reserarch_bot` to `research_bot`, and the
+  project from `reserarch-bot` to `research-bot`.
+
+### Fixed
+
+- An open-access copy of a paper is now preferred over its closed duplicate.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
