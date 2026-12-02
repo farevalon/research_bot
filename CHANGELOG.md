@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-02
+
+Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
+**1,363,829**.
+
+| Token type | Count |
+|---|---|
+| Input | 14 |
+| Output | 5,700 |
+| Cache write | 8,139 |
+| Cache read | 1,349,976 |
+
+The figures exclude any OpenRouter or OpenAlex usage of the app itself.
+
+### Added
+
+- **Select all** / **Deselect all** buttons for every group of checkboxes:
+  - Sources and Topics in the Latest research Home sub-tab;
+  - Subtopics in the Settings sub-tabs of Current technology and Emerging
+    technology.
+- Each group's title shows how many boxes are checked (e.g. "Topics (8/8)"),
+  and a button is disabled when it would change nothing.
+
 ## [0.3.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
