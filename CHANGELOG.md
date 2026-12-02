@@ -7,14 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [0.2.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request
-(PR #2), counted up to this entry: **21,448,366**.
+(PR #2), counted up to this entry: **24,628,424**.
 
 | Token type | Count |
 |---|---|
-| Input | 170 |
-| Output | 114,082 |
-| Cache write | 216,379 |
-| Cache read | 21,117,735 |
+| Input | 224 |
+| Output | 149,321 |
+| Cache write | 272,199 |
+| Cache read | 24,206,680 |
 
 These figures exclude any OpenRouter or OpenAlex usage of the app itself.
 
@@ -27,6 +27,18 @@ These figures exclude any OpenRouter or OpenAlex usage of the app itself.
     frameworks, tools and hardware, with best practices and an assessment.
   - Charts: maturity vs. momentum, momentum radar, categories and sources by
     domain.
+- "Emerging technology" tab, aimed at early adoption. It has the same subtopics
+  and layout as "Current technology", with separate settings (checkboxes and a
+  1-15 sources slider) and results.
+  - A scouting agent looks for experimental, early-stage and startup technology
+    from the last 12-18 months.
+  - It rates each technology's stage, maturity, momentum, potential and when
+    to adopt it, and says what an early adopter gains.
+  - It writes an early-adoption playbook and an assessment of bets, watch list
+    and risks.
+  - Charts: an opportunity map (maturity vs. potential), stage, when to adopt,
+    momentum, use cases, categories and sources by domain.
+  - "Run all agents" includes it, and saved sessions keep its results.
 - Home sub-tab in "Latest research" and Settings sub-tab in "Current
   technology" for all parameters, checkboxes and the run buttons. Topic
   sub-tabs only show results.

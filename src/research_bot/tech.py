@@ -1,4 +1,8 @@
-r"""Technology agent: current tools, hardware and best practices per subtopic.
+r"""Technology agents per subtopic, through one of two lenses:
+
+- current: popular tools, hardware and best practices (state of practice);
+- emerging: experimental, early-stage and startup technology worth adopting
+  early, for an early-adopter advantage.
 
 LangGraph workflow:
 
@@ -139,6 +143,110 @@ class TechLandscape(BaseModel):
         return count_labels(self.application_domains, (i.application_domains for i in self.items))
 
 
+Stage = Literal[
+    "Research prototype", "Early open source", "Beta / preview", "Startup product", "Early production"
+]
+AdoptionWindow = Literal["Adopt now", "Pilot within a year", "Watch (1-2 years)"]
+
+
+class EmergingItem(TechItem):
+    maturity: int = Field(description="0 (lab prototype) to 10 (proven in production).")
+    momentum: int = Field(
+        description="0 (stalling) to 10 (fast-growing: users, stars, funding, releases)."
+    )
+    stage: Stage
+    organization: str = Field(description="Startup, lab, company or community behind it.")
+    potential: int = Field(
+        description="0 (niche) to 10 (could reshape environmental monitoring work if it matures)."
+    )
+    adoption_window: AdoptionWindow
+    early_adopter_advantage: str = Field(
+        description="One sentence: what an early adopter gains by starting now (skills, data, "
+        "influence on the product, head start), like early users of AI coding agents gained."
+    )
+
+
+class EmergingLandscape(TechLandscape):
+    items: list[EmergingItem] = Field(  # ty: ignore[incompatible-attribute-override]
+        description="8-15 emerging, experimental or startup technologies (not mainstream "
+        "tools): new products, early open-source projects, betas and research prototypes."
+    )
+    best_practices: str = Field(
+        description="Markdown bullet list: an early-adoption playbook of 6-10 practices "
+        "(piloting, sandboxing, exit plans, measuring value), each citing source ids, e.g. [S2]."
+    )
+    overall_summary: str = Field(
+        description="Markdown overview (1-2 short paragraphs) of what is emerging and why now."
+    )
+    assessment: str = Field(
+        description="Markdown with bolded headings **Early-adopter bets**, **Watch list**, "
+        "**Risks (hype, vendor survival, lock-in)** and **Recommendations** (for an "
+        "environmental-monitoring research group), each with bullet points."
+    )
+
+
+# --- Lenses ------------------------------------------------------------------------
+
+AUDIENCE = (
+    "The audience is an environmental-monitoring research group (air and water quality, "
+    "floods, mangroves, IoT sensing)."
+)
+
+
+@dataclass(frozen=True)
+class TechLens:
+    key: str
+    label: str  # Tab label
+    icon: str
+    prefix: str  # Prefix of the app's session-state and widget keys
+    search_prompt: str  # Format fields: today, label, focus
+    analyst_prompt: str
+    landscape: type[TechLandscape]
+
+
+LENSES: dict[str, TechLens] = {
+    "current": TechLens(
+        key="current",
+        label="Current technology",
+        icon=":material/memory:",
+        prefix="tech",
+        search_prompt=(
+            "Today is {today}. Research the current state of practice for **{label}**: the "
+            "most popular and the emerging software, frameworks, tools and hardware, and the "
+            "established best practices. Cover: {focus}. " + AUDIENCE + " Prefer recent, "
+            "authoritative sources (official docs, release notes, surveys, benchmarks, vendor "
+            "pages) and write a detailed briefing that cites them."
+        ),
+        analyst_prompt="You are a technology analyst. Use only the briefing and sources given; "
+        "cite source ids; do not invent products, versions or numbers.",
+        landscape=TechLandscape,
+    ),
+    "emerging": TechLens(
+        key="emerging",
+        label="Emerging technology",
+        icon=":material/rocket_launch:",
+        prefix="emerging",
+        search_prompt=(
+            "Today is {today}. Scout **emerging, experimental and startup technology** in "
+            "**{label}** that is worth adopting early. Look for things launched or gaining "
+            "traction in the last 12-18 months: startup products (seed to Series B, "
+            "accelerator batches), new open-source projects with fast-growing communities, "
+            "public betas and previews, and research prototypes moving toward real use. Cover: "
+            "{focus}. Skip mainstream, established tools. The goal is an early-adopter "
+            "advantage, the way people who started using AI coding agents such as Claude Code "
+            "1-2 years ago are now far ahead. " + AUDIENCE + " For each technology, find who "
+            "builds it, its stage, traction signals and what early users report. Prefer recent "
+            "sources (launch posts, funding news, GitHub, preprints, technical blogs) and write "
+            "a detailed briefing that cites them."
+        ),
+        analyst_prompt="You are a technology scout advising early adopters. Use only the "
+        "briefing and sources given; cite source ids; do not invent products, companies, "
+        "funding or numbers. Be candid about hype and the risk that a startup disappears.",
+        landscape=EmergingLandscape,
+    ),
+}
+
+
 # --- Graph -------------------------------------------------------------------------
 
 
@@ -146,10 +254,12 @@ class TechLandscape(BaseModel):
 class TechConfig:
     model: str
     max_sources: int
+    lens: str = "current"  # Key of LENSES
 
 
 class TechState(TypedDict, total=False):
     topic_key: str
+    lens: str  # Key of LENSES (missing in results saved before lenses: "current")
     model: str
     max_sources: int
     briefing: str
@@ -165,14 +275,8 @@ def web_research(state: TechState) -> TechState:
     if not key:
         return {"sources": [], "skipped_analysis": "OPENROUTER_API_KEY is not set."}
     topic = TECH_TOPICS_BY_KEY[state["topic_key"]]
-    prompt = (
-        f"Today is {date.today():%B %d, %Y}. Research the current state of practice for "
-        f"**{topic.label}**: the most popular and the emerging software, frameworks, "
-        f"tools and hardware, and the established best practices. Cover: {topic.focus}. "
-        "The audience is an environmental-monitoring research group (air and water "
-        "quality, floods, mangroves, IoT sensing). Prefer recent, authoritative sources "
-        "(official docs, release notes, surveys, benchmarks, vendor pages) and write a "
-        "detailed briefing that cites them."
+    prompt = LENSES[state.get("lens", "current")].search_prompt.format(
+        today=f"{date.today():%B %d, %Y}", label=topic.label, focus=topic.focus
     )
     response = requests.post(
         OPENROUTER_CHAT_URL,
@@ -225,19 +329,16 @@ def web_research(state: TechState) -> TechState:
 
 def analyze(state: TechState) -> TechState:
     topic = TECH_TOPICS_BY_KEY[state["topic_key"]]
+    lens = LENSES[state.get("lens", "current")]
     source_list = "\n".join(
         f"[{s['id']}] {s['title']} ({s['url']})\n{s['snippet']}" for s in state["sources"]
     )
     model = ChatOpenRouter(
         model=state["model"], temperature=0.2, max_tokens=8_000, app_title="Research bot", max_retries=2
     )
-    result = model.with_structured_output(TechLandscape, include_raw=True).invoke(
+    result = model.with_structured_output(lens.landscape, include_raw=True).invoke(
         [
-            (
-                "system",
-                "You are a technology analyst. Use only the briefing and sources given; "
-                "cite source ids; do not invent products, versions or numbers.",
-            ),
+            ("system", lens.analyst_prompt),
             (
                 "human",
                 f"Subtopic: {topic.label}\nScope: {topic.focus}\n\nBriefing:\n{state['briefing']}"
@@ -287,6 +388,7 @@ def build_tech_graph():
 def run_tech(topic_key: str, config: TechConfig):
     state: TechState = {
         "topic_key": topic_key,
+        "lens": config.lens,
         "model": config.model,
         "max_sources": min(MAX_SOURCES, max(1, config.max_sources)),
         "usage": [],
@@ -302,15 +404,21 @@ def tech_job(topic_key: str, config: TechConfig) -> Job:
     return lambda: run_tech(topic_key, config)
 
 
+def _score(value: int) -> int:
+    return max(0, min(10, value))
+
+
 def item_rows(landscape: TechLandscape) -> list[dict[str, Any]]:
-    return [
-        {
-            "Name": i.name,
-            "Category": i.category,
-            "Maturity": max(0, min(10, i.maturity)),
-            "Momentum": max(0, min(10, i.momentum)),
-            "Sources": ", ".join(i.source_ids),
-            "Description": i.description,
-        }
-        for i in landscape.items
-    ]
+    rows = []
+    for i in landscape.items:
+        row: dict[str, Any] = {"Name": i.name, "Category": i.category}
+        if isinstance(i, EmergingItem):
+            row |= {"Organization": i.organization, "Stage": i.stage, "Adoption": i.adoption_window}
+        row |= {"Maturity": _score(i.maturity), "Momentum": _score(i.momentum)}
+        if isinstance(i, EmergingItem):
+            row["Potential"] = _score(i.potential)
+        row |= {"Sources": ", ".join(i.source_ids), "Description": i.description}
+        if isinstance(i, EmergingItem):
+            row["Early-adopter advantage"] = i.early_adopter_advantage
+        rows.append(row)
+    return rows

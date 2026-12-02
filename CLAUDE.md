@@ -4,10 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-`streamlit_app.py` is a Streamlit app with two tabs, each driven by LangGraph agents that call OpenRouter models:
+`streamlit_app.py` is a Streamlit app with three tabs, each driven by LangGraph agents that call OpenRouter models:
 
 - **Latest research**: per topic, the agent finds recent papers through OpenAlex and reads open-access full texts. It then writes per-paper summaries, a topic summary and assessment, and structured data for charts.
 - **Current technology**: per subtopic, the agent runs web research through OpenRouter's web plugin and builds a landscape of tools and hardware with best practices.
+- **Emerging technology**: the same subtopics and agent through the `emerging` lens. It scouts experimental and startup technology for early adoption.
 
 User-facing docs are in `README.md`. Keep `README.md` and `CHANGELOG.md` (Keep a Changelog format) updated with user-visible changes. Each CHANGELOG release entry also records the Claude Code tokens used for its PR. To get the number, sum `message.usage` (input, output, cache creation, cache read) over unique message ids in the session transcript `.jsonl`.
 
@@ -36,7 +37,7 @@ The `data/` directory (vector DB, saved sessions) is gitignored.
 
 Avoid spending OpenRouter credit or OpenAlex budget in tests:
 
-- **UI:** use `streamlit.testing.v1.AppTest`. Put a fake state in `st.session_state["result_<topic_key>"]` or `["tech_result_<key>"]`, or monkeypatch `research_bot.agent.run_research` / `research_bot.tech.run_tech` with a generator yielding `(node, state)`.
+- **UI:** use `streamlit.testing.v1.AppTest`. Put a fake state in `st.session_state["result_<topic_key>"]` or `["tech_result_<key>"]` / `["emerging_result_<key>"]`, or monkeypatch `research_bot.agent.run_research` / `research_bot.tech.run_tech` with a generator yielding `(node, state)`.
 - **Paper selection:** monkeypatch `openalex._query`.
 - **Memory and groups:** use a fake `Embeddings` with a temporary Chroma dir.
 
@@ -63,9 +64,11 @@ Widget keys double as the settings store: helpers read them with `st.session_sta
   - **Helpers:** `embedder` and `store` live in the state only during a run (`RUNTIME_KEYS`) and are cleared before results are stored.
   - **Config:** `RunConfig` bundles the settings; `research_job` wraps a run as a `runner.Job`.
 - `tech.py` — the technology graph `web_research → analyze`. `web_research` calls OpenRouter directly over HTTP with the `web` plugin, because `ChatOpenRouter` drops the `url_citation` annotations. Sources are numbered S1..Sn and cited by the `TechLandscape` structured output.
+  - **Lenses:** `LENSES` holds `current` and `emerging`. A lens sets the search prompt, the analyst prompt and the output model: `TechLandscape`, or `EmergingLandscape` with `EmergingItem` (adds stage, organization, potential, adoption window and early-adopter advantage).
+  - **App keys:** the app's session-state and widget keys use `lens.prefix`: `tech_*` for current and `emerging_*` for emerging, e.g. `emerging_result_<key>`, `emerging_include_<key>`, `emerging_max_sources`, `run_emerging`. To add a lens, add an entry to `LENSES` and its prefix to `sessions.RESULT_PREFIXES`.
 - `runner.py` — `run_parallel(jobs, max_workers)` runs jobs in a thread pool and yields `RunEvent`s through a queue.
 - `charts.py` — ECharts option dicts for `st.echarts_chart`. Radar series use `series.data`; bar charts use a dataframe in `dataset.source`, and count bars return `(option, height)`.
-- `sessions.py` — pickles the `result_*`, `tech_result_*` and `usage_log` session keys to `data/sessions`. `load_session` refuses paths outside that folder.
+- `sessions.py` — pickles the `result_*`, `tech_result_*`, `emerging_result_*` and `usage_log` session keys to `data/sessions`. `load_session` refuses paths outside that folder.
 
 **In the app:**
 

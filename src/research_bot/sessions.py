@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 SESSIONS_DIR = Path(__file__).resolve().parents[2] / "data" / "sessions"
-RESULT_PREFIXES = ("result_", "tech_result_")
+RESULT_PREFIXES = ("result_", "tech_result_", "emerging_result_")
 EXTRA_KEYS = ("usage_log",)
 
 
