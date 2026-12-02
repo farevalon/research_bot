@@ -73,7 +73,38 @@ def publications_by_month(papers: list[Paper]) -> dict:
     }
 
 
-# --- Count bars ---------------------------------------------------------------
+# --- Technology tab -----------------------------------------------------------
+
+
+def tech_maturity_momentum(rows: list[dict]) -> dict:
+    """Scatter of maturity vs momentum, one labeled point per item."""
+    return tech_scatter(rows, "Maturity", "Momentum")
+
+
+def tech_scatter(rows: list[dict], x: str, y: str) -> dict:
+    """Scatter of two 0-10 scores, one labeled point per item."""
+    df = pd.DataFrame(rows)[[x, y, "Name", "Category"]]
+    return {
+        "tooltip": {},
+        "dataset": {"source": df},
+        "grid": {"containLabel": True, "right": 24, "top": 24},
+        "xAxis": {"type": "value", "name": x, "min": 0, "max": 10},
+        "yAxis": {"type": "value", "name": y, "min": 0, "max": 10},
+        "series": [
+            {
+                "type": "scatter",
+                "symbolSize": 14,
+                "encode": {"x": x, "y": y, "tooltip": ["Name", "Category", x, y]},
+                "label": {"show": True, "formatter": "{@Name}", "position": "right", "fontSize": 11},
+                "labelLayout": {"hideOverlap": True},
+            }
+        ],
+    }
+
+
+def tech_momentum_radar(rows: list[dict], top: int = 8) -> dict:
+    best = sorted(rows, key=lambda r: -r["Momentum"])[:top]
+    return _radar("Momentum (0-10)", {r["Name"]: r["Momentum"] for r in best}, 10)
 
 
 def _count_bar(counts: Counter[str], label: str) -> tuple[dict, int]:
@@ -87,6 +118,19 @@ def _count_bar(counts: Counter[str], label: str) -> tuple[dict, int]:
         "series": [{"type": "bar", "encode": {"y": label, "x": "count"}}],
     }
     return option, 60 + 30 * len(df)
+
+
+def tech_categories_bar(rows: list[dict]) -> tuple[dict, int]:
+    return _count_bar(Counter(r["Category"] for r in rows), "category")
+
+
+def tech_column_bar(rows: list[dict], column: str) -> tuple[dict, int]:
+    """Number of items per value of a column (e.g. Stage, Adoption)."""
+    return _count_bar(Counter(r[column] for r in rows), column.lower())
+
+
+def sources_by_domain_bar(sources: list[dict[str, str]]) -> tuple[dict, int]:
+    return _count_bar(Counter(s["domain"] for s in sources), "domain")
 
 
 # --- Shared ---------------------------------------------------------------------
