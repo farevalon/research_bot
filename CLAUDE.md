@@ -41,7 +41,7 @@ Avoid spending OpenRouter credit or OpenAlex budget in tests:
 - **Paper selection:** monkeypatch `openalex._query`.
 - **Memory and groups:** use a fake `Embeddings` with a temporary Chroma dir.
 
-Widget keys double as the settings store: helpers read them with `st.session_state.get(key, default)`, so the sidebar's run-all button can use values from the Home/Settings sub-tabs.
+Widget keys double as the settings store: helpers read them with `st.session_state.get(key, default)`, so the sidebar's run-all button can use values from the Home/Settings sub-tabs. Checkbox groups go through `checkbox_group` (select/deselect-all buttons). It seeds defaults with `st.session_state.setdefault` and creates the checkboxes without `value=`, because the buttons set the keys in an `on_click` callback, and passing `value=` as well would trigger Streamlit's warning about a widget value set two ways.
 
 ## Architecture (`src/research_bot/`)
 

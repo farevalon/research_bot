@@ -118,6 +118,42 @@ def selected_tech_topics(lens: TechLens) -> list[TechTopic]:
     return [t for t in TECH_TOPICS if st.session_state.get(f"{lens.prefix}_include_{t.key}", True)]
 
 
+def _set_checkboxes(keys: list[str], value: bool) -> None:
+    for key in keys:
+        st.session_state[key] = value
+
+
+def checkbox_group(title: str, options: list[tuple[str, str]], group_key: str) -> None:
+    """Checkboxes (label, key), all checked by default, with select/deselect-all buttons."""
+    keys = [key for _, key in options]
+    for key in keys:
+        st.session_state.setdefault(key, True)
+    checked = sum(bool(st.session_state[key]) for key in keys)
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown(f"**{title}** ({checked}/{len(keys)})")
+        st.space("stretch")
+        st.button(
+            "Select all",
+            key=f"{group_key}_select_all",
+            type="tertiary",
+            icon=":material/select_check_box:",
+            disabled=checked == len(keys),
+            on_click=_set_checkboxes,
+            args=(keys, True),
+        )
+        st.button(
+            "Deselect all",
+            key=f"{group_key}_deselect_all",
+            type="tertiary",
+            icon=":material/check_box_outline_blank:",
+            disabled=checked == 0,
+            on_click=_set_checkboxes,
+            args=(keys, False),
+        )
+    for label, key in options:
+        st.checkbox(label, key=key)
+
+
 def parallel_workers() -> int:
     return st.session_state.get("parallel_workers", DEFAULT_WORKERS)
 
@@ -496,13 +532,11 @@ def render_research_home(make_config: Callable[[], RunConfig]) -> None:
 
     sources_col, topics_col = st.columns(2, border=True)
     with sources_col:
-        st.markdown("**Sources**")
-        for name in ALL_PUBLISHERS:
-            st.checkbox(name, value=True, key=f"source_{name.lower()}")
+        checkbox_group("Sources", [(name, f"source_{name.lower()}") for name in ALL_PUBLISHERS], "sources")
     with topics_col:
-        st.markdown("**Topics**")
-        for topic in TOPICS:
-            st.checkbox(f"{topic.icon} {topic.label}", value=True, key=f"include_{topic.key}")
+        checkbox_group(
+            "Topics", [(f"{t.icon} {t.label}", f"include_{t.key}") for t in TOPICS], "topics"
+        )
 
     with st.expander("Search queries", icon=":material/search:"):
         st.caption("OpenAlex boolean syntax (AND, OR, quotes) on titles and abstracts; no commas.")
@@ -653,9 +687,11 @@ TECH_INTROS = {
 def render_tech_settings(model: str, lens: TechLens) -> None:
     st.markdown(TECH_INTROS[lens.key])
     with st.container(border=True):
-        st.markdown("**Subtopics**")
-        for topic in TECH_TOPICS:
-            st.checkbox(f"{topic.icon} {topic.label}", value=True, key=f"{lens.prefix}_include_{topic.key}")
+        checkbox_group(
+            "Subtopics",
+            [(f"{t.icon} {t.label}", f"{lens.prefix}_include_{t.key}") for t in TECH_TOPICS],
+            f"{lens.prefix}_subtopics",
+        )
     st.slider(
         "Max web sources per subtopic",
         min_value=1,

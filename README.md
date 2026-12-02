@@ -33,8 +33,8 @@ selected topics** button:
 | Max share of abstract-only papers | 0-100% cap on papers that aren't open access (default 30%). Open-access papers come first, and abstract-only papers only fill the remaining slots |
 | Parallel workers | 1-8 agents at once, in all tabs. Also sets how many PDFs each topic downloads at once |
 | Balance sources (editorials) | Picks papers round-robin across the selected sources, so one publisher can't dominate the list |
-| Sources | IEEE, Springer, Copernicus and arXiv checkboxes |
-| Topics | Checkboxes for the topics to show and run |
+| Sources | IEEE, Springer, Copernicus and arXiv checkboxes, with **Select all** / **Deselect all** |
+| Topics | Checkboxes for the topics to show and run, with **Select all** / **Deselect all** |
 | Search queries | An editable OpenAlex boolean query per topic, matched on titles and abstracts |
 
 Each topic sub-tab only shows results:
@@ -63,7 +63,8 @@ Each topic sub-tab only shows results:
 Subtopics: AI · Data science · Geodata · Satellite data · Industrial
 automation · IoT
 
-The **Settings** sub-tab has subtopic checkboxes, a sources slider (1-15 web
+The **Settings** sub-tab has subtopic checkboxes (with **Select all** /
+**Deselect all**), a sources slider (1-15 web
 sources per subtopic) and a **Run agent for selected subtopics** button.
 
 Each subtopic sub-tab shows:
