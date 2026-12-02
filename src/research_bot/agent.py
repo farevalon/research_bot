@@ -16,6 +16,7 @@ import os
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any, TypedDict
 
@@ -26,7 +27,7 @@ from pydantic import BaseModel, Field
 from research_bot.embeddings import OpenRouterEmbeddings, rank_by_relevance
 from research_bot.fulltext import fetch_full_texts
 from research_bot.groups import ResearchGroup, identify_groups
-from research_bot.openalex import Paper, fetch_recent_papers
+from research_bot.openalex import Paper, fetch_recent_papers, max_abstract_only
 from research_bot.runner import Job
 from research_bot.topics import TOPICS, Topic
 from research_bot.vectorstore import CachedPaper, PaperStore
@@ -235,22 +236,61 @@ def search_papers(state: ResearchState) -> ResearchState:
 
         def relevance_filter(candidates: list[Paper]) -> list[Paper]:
             store.preload_vectors(candidates)  # Known papers need no new embedding
-            return rank_by_relevance(candidates, profile, embedder)
+            # Keep enough candidates that the list can still be filled after the
+            # open-access preference and the abstract-only cap.
+            return rank_by_relevance(candidates, profile, embedder, min_keep=2 * limit)
 
+    limit = state.get("max_papers", PAPER_LIMIT)
     papers = fetch_recent_papers(
         state["query"],
         state["lookback_days"],
-        limit=state.get("max_papers", PAPER_LIMIT),
+        limit=limit,
         max_abstract_share=state["max_abstract_share"],
         publishers=state["publishers"],
         relevance_filter=relevance_filter,
         balance_publishers=state.get("balance_publishers", False),
     )
+    if store and len(papers) < limit:
+        papers = _fill_from_memory(papers, store, state, limit)
     update: ResearchState = {"papers": papers, "embedder": embedder, "store": store}
     update["usage"] = _with_embedding_usage({**state, **update})
     if not papers:  # The run ends here: drop run-scoped helpers
         update.update({"embedder": None, "store": None})
     return update
+
+
+def _fill_from_memory(
+    papers: list[Paper], store: PaperStore, state: ResearchState, limit: int
+) -> list[Paper]:
+    """Fill free slots with this topic's papers from earlier searches (no new model calls).
+
+    Only stored papers inside the publication window and from the selected
+    sources are used, newest first; the abstract-only cap still applies.
+    """
+    since = (date.today() - timedelta(days=state["lookback_days"])).isoformat()
+    titles = {p.title.lower() for p in papers}
+    stored = [
+        p
+        for p in store.topic_papers(
+            state["topic_key"], since, set(state["publishers"]), {p.id for p in papers}
+        )
+        if p.title.lower() not in titles
+    ]
+    selected = list(papers)
+    for p in [*(p for p in stored if p.is_open_access), *(p for p in stored if not p.is_open_access)]:
+        if len(selected) >= limit:
+            break
+        n_open = sum(q.is_open_access for q in selected)
+        n_closed = len(selected) - n_open
+        if not p.is_open_access and n_closed + 1 > max_abstract_only(
+            n_open, limit, state["max_abstract_share"]
+        ):
+            continue
+        selected.append(p)
+    # Stored vectors go into the embedder's cache, so saving these papers again
+    # at the end of the run needs no new embedding.
+    store.preload_vectors([p for p in selected if p.id not in {q.id for q in papers}])
+    return sorted(selected, key=lambda p: p.published, reverse=True)
 
 
 def check_memory(state: ResearchState) -> ResearchState:

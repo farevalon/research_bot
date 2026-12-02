@@ -136,9 +136,14 @@ runs, the agent:
 - reuses the stored summary of a paper it has already read, instead of
   rereading it;
 - flags near-duplicates (for example, a preprint and its journal version);
-- ranks candidates by relevance to the topic.
+- ranks candidates by relevance to the topic;
+- **fills the list from earlier searches**: when a search returns fewer papers
+  than *Papers per topic*, it adds this topic's stored papers that are inside
+  the publication window and from the selected sources. Papers found both now
+  and earlier always appear.
 
-This saves tokens.
+Papers from memory show a "from memory" badge and cost no new model,
+embedding or PDF calls.
 
 ## Setup
 

@@ -4,17 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+Each release lists the Claude Code tokens and cost of its pull request. Cost
+is at Claude Opus 5.5 API list prices per million tokens: $4 input, $20
+output, $5 for 5-minute and $8 for 1-hour cache writes, and $0.20 cache reads.
+It is what the same usage would cost through the Claude API, not necessarily
+what a Claude subscription bills.
+
 ## [0.4.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
-**1,363,829**.
+**6,713,126**.
 
 | Token type | Count |
 |---|---|
-| Input | 14 |
-| Output | 5,700 |
-| Cache write | 8,139 |
-| Cache read | 1,349,976 |
+| Input | 58 |
+| Output | 30,826 |
+| Cache write | 93,892 |
+| Cache read | 6,588,350 |
+| **Cost (USD)** | **$2.69** |
 
 The figures exclude any OpenRouter or OpenAlex usage of the app itself.
 
@@ -26,6 +33,22 @@ The figures exclude any OpenRouter or OpenAlex usage of the app itself.
     technology.
 - Each group's title shows how many boxes are checked (e.g. "Topics (8/8)"),
   and a button is disabled when it would change nothing.
+- Latest research fills each topic up to the papers-per-topic setting with
+  papers from earlier searches. When a search returns fewer papers than the
+  setting, the free slots are filled from the vector database with this
+  topic's stored papers that are inside the publication window and from the
+  selected sources (newest first, within the abstract-only cap).
+  - Overlapping papers, found both now and earlier, are always shown.
+  - Stored papers reuse their summaries and vectors, so they cost no new
+    model, embedding or PDF calls.
+  - Papers are now stored with their link, PDF link, venue, authors, citations
+    and abstract, so their cards can be shown again.
+
+### Fixed
+
+- The relevance ranking kept only the most relevant half of the candidates,
+  even when that left fewer papers than the papers-per-topic setting. It now
+  keeps at least twice that number (or all candidates, if there are fewer).
 
 ## [0.3.0] - 2026-12-02
 
@@ -38,6 +61,7 @@ Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
 | Output | 50,782 |
 | Cache write | 87,869 |
 | Cache read | 7,883,752 |
+| **Cost (USD)** | **$3.30** |
 
 This count covers the Emerging technology tab, splitting the work into two
 pull requests, and reopening this one against `main`. The Current technology
@@ -84,6 +108,7 @@ Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
 | Output | 123,863 |
 | Cache write | 230,419 |
 | Cache read | 22,326,215 |
+| **Cost (USD)** | **$8.79** |
 
 This release and the Current technology tab (0.3.0) were developed together
 in one Claude Code session, so they can't be measured separately. All of
@@ -141,6 +166,7 @@ Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request
 | Output | 81,380 |
 | Cache write | 188,025 |
 | Cache read | 12,373,905 |
+| **Cost (USD)** | **$5.61** |
 
 ### Added
 

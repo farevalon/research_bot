@@ -112,13 +112,14 @@ def _normalize(vectors: np.ndarray) -> np.ndarray:
 
 
 def rank_by_relevance(
-    papers: list[Paper], topic_profile: str, embeddings: Embeddings
+    papers: list[Paper], topic_profile: str, embeddings: Embeddings, min_keep: int = 1
 ) -> list[Paper]:
     """Drop near-duplicates, then keep the papers most similar to the topic.
 
     Near-duplicates (cosine >= DUPLICATE_SIMILARITY) keep the open-access,
-    newest copy. Of the unique papers, the top RELEVANCE_KEEP_SHARE (at least
-    one) are returned with `relevance` set, in their original order.
+    newest copy. Of the unique papers, the top RELEVANCE_KEEP_SHARE (but at
+    least `min_keep`, so the paper list can still be filled) are returned with
+    `relevance` set, in their original order.
     """
     if not papers:
         return []
@@ -134,7 +135,7 @@ def rank_by_relevance(
             unique.append(i)
 
     sims = docs @ query
-    keep = max(1, round(len(unique) * RELEVANCE_KEEP_SHARE))
+    keep = max(1, min_keep, round(len(unique) * RELEVANCE_KEEP_SHARE))
     kept = set(sorted(unique, key=lambda i: -sims[i])[:keep])
     return [
         replace(p, relevance=round(float(sims[i]), 3)) for i, p in enumerate(papers) if i in kept
