@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **Latest research**: per topic, the agent finds recent papers through OpenAlex and reads open-access full texts. It then writes per-paper summaries, a topic summary and assessment, and structured data for charts.
 
-User-facing docs are in `README.md`. Keep `README.md` and `CHANGELOG.md` (Keep a Changelog format) updated with user-visible changes. Each CHANGELOG release entry also records the Claude Code tokens used for its PR. To get the number, sum `message.usage` (input, output, cache creation, cache read) over unique message ids in the session transcript `.jsonl`.
+User-facing docs are in `README.md`. Keep `README.md` and `CHANGELOG.md` (Keep a Changelog format) updated with user-visible changes. Each CHANGELOG release entry also records the Claude Code tokens used for its PR. To get the number, sum `message.usage` (input, output, cache creation, cache read) over unique message ids in the session transcript `.jsonl`. When one session produces several PRs, split the session by time (for example, from when the previous PR was opened) and count each stretch in exactly one PR. Note in the entry when work can't be separated.
 
 Environment and layout:
 
@@ -55,6 +55,7 @@ Widget keys double as the settings store: helpers read them with `st.session_sta
 - `vectorstore.py` — `PaperStore`: a persistent Chroma store in `data/vectordb`, one collection per embedding model.
   - `lookup` reuses stored summaries by id or near-duplicate (cosine ≥ 0.95).
   - `upsert` stores papers, summaries and authors; `author_history` feeds the research groups.
+  - Chroma's client creation is not thread-safe, so always get the client through `_client()`. It creates one shared `PersistentClient` under a lock and replaces it if it breaks. Never create a `PersistentClient` elsewhere: parallel agents would crash again.
 - `groups.py` — `identify_groups`: authors on ≥2 papers (this run plus history) are merged into co-authorship clusters with a union-find. The id is `RG-` plus a hash of the lead author.
 - `agent.py` — the research graph: `search_papers → check_memory → read_full_texts → analyze → store_results`. It ends early if no papers are found.
   - **analyze:** uses `ChatOpenRouter.with_structured_output(TopicAnalysis, include_raw=True)`; the raw message supplies tokens and cost. The model defines vocabularies (themes, methods, application domains, and technologies when the topic tracks them) and tags each paper from them. The `*_counts` methods count in code and drop off-list labels.
