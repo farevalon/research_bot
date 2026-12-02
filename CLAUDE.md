@@ -74,7 +74,7 @@ Widget keys double as the settings store: helpers read them with `st.session_sta
 **In the app:**
 
 - Worker threads never call `st.*`: `run_agents` consumes `RunEvent`s in the script thread and updates one `st.status` per job.
-- Results live in `st.session_state["result_<topic_key>"]` / `["tech_result_<key>"]`, and each run's usage is appended to `usage_log`.
+- Results live in `st.session_state["result_<topic_key>"]`, `["tech_result_<key>"]` and `["emerging_result_<key>"]`, and each run's usage is appended to `usage_log`.
 - Nothing runs until a run button is pressed: Home, Settings, or the sidebar's run-all button.
 
 ## Repo tooling

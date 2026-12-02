@@ -7,19 +7,19 @@ All notable changes to this project are documented here. The format follows
 ## [0.3.0] - 2026-12-02
 
 Built with Claude Code (Claude Opus 5.5). Tokens used for this pull request:
-**5,285,085**.
+**8,022,499**.
 
 | Token type | Count |
 |---|---|
-| Input | 64 |
-| Output | 41,271 |
-| Cache write | 72,245 |
-| Cache read | 5,171,505 |
+| Input | 96 |
+| Output | 50,782 |
+| Cache write | 87,869 |
+| Cache read | 7,883,752 |
 
-This count covers the Emerging technology tab and splitting the work into two
-pull requests. The Current technology tab was built together with 0.2.0, and
-its tokens are counted there. The figures exclude any OpenRouter or OpenAlex
-usage of the app itself.
+This count covers the Emerging technology tab, splitting the work into two
+pull requests, and reopening this one against `main`. The Current technology
+tab was built together with 0.2.0, and its tokens are counted there. The
+figures exclude any OpenRouter or OpenAlex usage of the app itself.
 
 ### Added
 
